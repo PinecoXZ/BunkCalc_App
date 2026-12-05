@@ -48,6 +48,9 @@ android/capacitor-cordova-android-plugins/
 *.keystore
 *.apk
 
+# Internal planning notes
+docs/superpowers/
+
 # OS generated files
 .DS_Store
 Thumbs.db

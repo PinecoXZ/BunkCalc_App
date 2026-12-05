@@ -168,7 +168,7 @@ export const SemesterEndedSummaryCard: React.FC<SemesterEndedSummaryCardProps> =
               summary.isOverallSafe ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
             }`}
           >
-            {summary.overall.percentage.toFixed(1)}%
+            {summary.overall.exactPercentage.toFixed(1)}%
           </span>
         </div>
 

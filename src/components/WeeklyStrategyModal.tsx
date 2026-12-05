@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useSubjects } from '../store/useSubjects';
 import { useAttendance } from '../store/useAttendance';
 import { useSettings } from '../store/useSettings';
@@ -13,6 +13,15 @@ export const WeeklyStrategyModal: React.FC<WeeklyStrategyModalProps> = ({ isOpen
   const { subjects } = useSubjects();
   const { records } = useAttendance();
   const { settings } = useSettings();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const { subjectStrategies, totalClassesThisWeek, criticalCount, safeCount } = useMemo(() => {
     if (!isOpen) {

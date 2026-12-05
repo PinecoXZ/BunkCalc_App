@@ -4,4 +4,8 @@
     <string name="title_activity_main">BunkCalc</string>
     <string name="package_name">com.bunkcalc.app</string>
     <string name="custom_url_scheme">com.bunkcalc.app</string>
+    <string name="widget_compact_name">BunkCalc Summary (2×2)</string>
+    <string name="widget_compact_description">Glanceable overall attendance %, safe bunks left, and next class.</string>
+    <string name="widget_schedule_name">BunkCalc Today Schedule (4×2)</string>
+    <string name="widget_schedule_description">Today\'s live class schedule, rooms, attendance status, and overall %.</string>
 </resources>

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { X } from 'reicon-react';
 import { APP_VERSION_NAME } from '../lib/constants';
 import { registerBackHandler } from '../lib/backHandler';
 
@@ -54,15 +55,24 @@ export const WhatsNewFlashCard: React.FC<Props> = ({ isOpen, onClose }) => {
             aria-label="Close"
             className="neu-btn w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
           >
-            ✕
+            <X size={16} weight="Outline" />
           </button>
         </div>
 
         {/* Feature list */}
         <div className="p-5 overflow-y-auto flex-1 space-y-3.5 text-xs">
+          <div className="neu-flat-sm p-3.5 rounded-2xl border border-emerald-500/25">
+            <p className="font-bold text-emerald-600 dark:text-emerald-400 text-sm mb-1">
+              Section Share QR, Widgets &amp; Calendar Scan (v2.3.0)
+            </p>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Share your class section timetable offline via QR code, link, or .bunkcalc file with an in-app camera QR scanner, pin native Android Next Class &amp; Summary widgets, scan academic calendar photos/PDFs to auto-import holiday breaks, and mark 2-hour lab blocks with a single tap.
+            </p>
+          </div>
+
           <div className="neu-flat-sm p-3.5 rounded-2xl border border-blue-500/20">
             <p className="font-bold text-blue-600 dark:text-blue-400 text-sm mb-1">
-              End-of-Semester Summary &amp; Archive Insights (v2.2.7)
+              End-of-Semester Summary &amp; Archive Insights
             </p>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
               Once a semester ends, get a final attendance wrap-up with PDF export, end-date extension, and 1-tap transition to a new term—plus full subject breakdowns for archived semesters right inside Setup.

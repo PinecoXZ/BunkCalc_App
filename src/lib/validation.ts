@@ -15,7 +15,7 @@ export function sanitizeName(name: string): string {
   sanitized = sanitized.replace(/[\x00-\x1F\x7F-\x9F\u200B-\u200D\uFEFF\u202E\u202F]/g, '');
 
   // Collapse inner multiple spaces/whitespace to one space
-  sanitized = sanitized.replace(/\s+/g, ' ');
+  sanitized = sanitized.replace(/\s+/g, ' ').trim();
 
   return sanitized;
 }
@@ -85,8 +85,19 @@ function isBoolean(val: unknown): val is boolean {
   return typeof val === 'boolean';
 }
 
-const TIME_REGEX = /^(?:[01]\d|2[0-3]):[0-5]\d$/; // HH:MM
+export const TIME_REGEX = /^(?:[01]\d|2[0-3]):[0-5]\d$/; // HH:MM
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/; // YYYY-MM-DD
+
+export const isValidISODate = (dateStr: string): boolean => {
+  if (!DATE_REGEX.test(dateStr)) return false;
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+};
 
 function validateScheduleSlot(slot: unknown): boolean {
   if (!slot || typeof slot !== 'object') return false;
@@ -149,7 +160,7 @@ function validateAttendanceRecord(rec: unknown): { valid: boolean; data?: Attend
   const r = rec as Record<string, unknown>;
   if (!isString(r.id) || !r.id.trim()) return { valid: false };
   if (!isString(r.subjectId) || !r.subjectId.trim()) return { valid: false };
-  if (!isString(r.date) || !DATE_REGEX.test(r.date)) return { valid: false };
+  if (!isString(r.date) || !isValidISODate(r.date)) return { valid: false };
   if (r.status !== 'present' && r.status !== 'absent' && r.status !== 'cancelled') return { valid: false };
   const validSlot = isString(r.slot) && TIME_REGEX.test(r.slot) ? r.slot : undefined;
   
@@ -197,7 +208,7 @@ function validateSettings(set: unknown): { valid: boolean; data?: AppSettings } 
     postClassReminder: s.postClassReminder !== false,
     sundaySummaryNotification: s.sundaySummaryNotification !== false,
     dailyScheduleDigest: isBoolean(s.dailyScheduleDigest) ? s.dailyScheduleDigest : false,
-    dailyDigestTime: isString(s.dailyDigestTime) ? s.dailyDigestTime : '07:30',
+    dailyDigestTime: isString(s.dailyDigestTime) && TIME_REGEX.test(s.dailyDigestTime) ? s.dailyDigestTime : '07:30',
     reminderMinutesBefore: s.reminderMinutesBefore as 5 | 10 | 15 | 30,
     holidayMode: s.holidayMode,
     hapticsEnabled: s.hapticsEnabled,
@@ -214,7 +225,7 @@ function validateSettings(set: unknown): { valid: boolean; data?: AppSettings } 
       result.semesterEndDate = '';
     } else {
       const datePart = trimmedDate.split('T')[0];
-      if (!DATE_REGEX.test(datePart)) return { valid: false };
+      if (!isValidISODate(datePart)) return { valid: false };
       result.semesterEndDate = trimmedDate;
     }
   }
@@ -226,7 +237,7 @@ function validateSettings(set: unknown): { valid: boolean; data?: AppSettings } 
       if (h && typeof h === 'object') {
         const item = h as Record<string, unknown>;
         if (isString(item.id) && isString(item.name) && isString(item.startDate) && isString(item.endDate)) {
-          if (DATE_REGEX.test(item.startDate) && DATE_REGEX.test(item.endDate)) {
+          if (isValidISODate(item.startDate) && isValidISODate(item.endDate) && item.startDate <= item.endDate) {
             validatedHolidays.push({
               id: item.id.trim(),
               name: sanitizeName(item.name) || 'Holiday',

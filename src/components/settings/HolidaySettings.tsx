@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { DocumentUpload, Pen, Trash } from 'reicon-react';
 import { v4 as uuidv4 } from 'uuid';
 import type { AppSettings, Holiday } from '../../lib/types';
 import SubHeader from './SubHeader';
 import { sanitizeName } from '../../lib/validation';
+import { deduplicateHolidays } from '../../lib/importActions';
 import { parseICSFile, HOLIDAY_PRESETS } from '../../lib/icsParser';
 import { suppressAppLockTemporarily } from '../../lib/appLockBridge';
 
@@ -12,6 +14,7 @@ interface HolidaySettingsProps {
   addMultipleHolidays: (holidays: Holiday[]) => void;
   updateHoliday: (holiday: Holiday) => void;
   deleteHoliday: (id: string) => void;
+  onOpenCalendarScan?: () => void;
   onBack: () => void;
   onShowModal: (modal: {
     isOpen: boolean;
@@ -29,6 +32,7 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
   addMultipleHolidays,
   updateHoliday,
   deleteHoliday,
+  onOpenCalendarScan,
   onBack,
   onShowModal,
 }) => {
@@ -36,6 +40,9 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
   const [holidayName, setHolidayName] = useState('');
   const [holidayStart, setHolidayStart] = useState('');
   const [holidayEnd, setHolidayEnd] = useState('');
+
+  const deduplicateNewHolidays = (incoming: Holiday[]): Holiday[] =>
+    deduplicateHolidays(incoming, settings.holidays || []);
 
   const resetForm = () => {
     setEditingHoliday(null);
@@ -51,6 +58,31 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
         subtitle="Manage official breaks & semester exclusions"
         onBack={onBack}
       />
+
+      {onOpenCalendarScan && (
+        <button
+          type="button"
+          onClick={onOpenCalendarScan}
+          className="w-full neu-card rounded-3xl p-4.5 flex items-center justify-between gap-3 text-left border border-blue-500/20 active:scale-[0.98] transition-transform cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl neu-inset flex items-center justify-center text-blue-500 shrink-0">
+              <DocumentUpload size={20} weight="Outline" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-black text-slate-900 dark:text-white truncate">
+                Scan Semester Calendar
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                Photo or PDF • Extract holidays &amp; exam breaks
+              </p>
+            </div>
+          </div>
+          <span className="neu-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 shrink-0">
+            Scan
+          </span>
+        </button>
+      )}
 
       <div className="neu-card rounded-3xl p-5 space-y-5">
         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
@@ -165,24 +197,31 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
             </span>
             <div className="flex gap-2">
               <select 
+                aria-label="Load Indian College Holiday Preset"
                 onChange={(e) => {
                   const presetIndex = Number(e.target.value);
                   if (isNaN(presetIndex) || presetIndex < 0) return;
                   const preset = HOLIDAY_PRESETS[presetIndex];
                   if (!preset) return;
-                  const holidaysToAdd = preset.holidays.map(h => ({
-                    id: uuidv4(),
-                    name: h.name,
-                    startDate: h.startDate,
-                    endDate: h.endDate,
-                  }));
-                  addMultipleHolidays(holidaysToAdd);
+                  const holidaysToAdd = deduplicateNewHolidays(
+                    preset.holidays.map(h => ({
+                      id: uuidv4(),
+                      name: h.name,
+                      startDate: h.startDate,
+                      endDate: h.endDate,
+                    }))
+                  );
+                  if (holidaysToAdd.length > 0) {
+                    addMultipleHolidays(holidaysToAdd);
+                  }
                   onShowModal({
                     isOpen: true,
-                    title: "Preset Applied",
-                    message: `Added ${preset.holidays.length} holiday breaks from "${preset.name}".`,
-                    type: "success",
-                    confirmText: "Great!",
+                    title: holidaysToAdd.length > 0 ? "Preset Applied" : "Already Added",
+                    message: holidaysToAdd.length > 0
+                      ? `Added ${holidaysToAdd.length} holiday breaks from "${preset.name}".`
+                      : `All holidays from "${preset.name}" are already in your schedule.`,
+                    type: holidaysToAdd.length > 0 ? "success" : "alert",
+                    confirmText: holidaysToAdd.length > 0 ? "Great!" : "OK",
                     onConfirm: () => {},
                   });
                   e.target.value = "";
@@ -225,13 +264,18 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
                         });
                         return;
                       }
-                      addMultipleHolidays(parsed);
+                      const uniqueParsed = deduplicateNewHolidays(parsed);
+                      if (uniqueParsed.length > 0) {
+                        addMultipleHolidays(uniqueParsed);
+                      }
                       onShowModal({
                         isOpen: true,
-                        title: "Calendar Imported",
-                        message: `Successfully imported ${parsed.length} academic holidays from your .ics file!`,
-                        type: "success",
-                        confirmText: "Done",
+                        title: uniqueParsed.length > 0 ? "Calendar Imported" : "Already Imported",
+                        message: uniqueParsed.length > 0
+                          ? `Successfully imported ${uniqueParsed.length} academic holidays from your .ics file!`
+                          : "All events in this .ics file are already in your holiday list.",
+                        type: uniqueParsed.length > 0 ? "success" : "alert",
+                        confirmText: uniqueParsed.length > 0 ? "Done" : "OK",
                         onConfirm: () => {},
                       });
                     } catch {
@@ -243,6 +287,8 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
                         confirmText: "OK",
                         onConfirm: () => {},
                       });
+                    } finally {
+                      e.target.value = '';
                     }
                     e.target.value = '';
                   }}
@@ -286,9 +332,7 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
                     title="Edit Holiday"
                     className="neu-btn text-blue-500 p-2 rounded-xl"
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                    </svg>
+                    <Pen size={16} weight="Outline" />
                   </button>
                   <button 
                     onClick={() => {
@@ -300,9 +344,7 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
                     title="Delete Holiday"
                     className="neu-btn text-rose-500 p-2 rounded-xl"
                   >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
+                    <Trash size={16} weight="Outline" />
                   </button>
                 </div>
               </div>

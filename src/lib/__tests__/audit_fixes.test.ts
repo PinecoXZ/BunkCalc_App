@@ -99,5 +99,60 @@ describe('Audit Fixes Verification', () => {
       expect(validatedSettings.themeAccent).toBe('purple');
       expect(validatedSettings.toneMode).toBe('meme');
     });
+
+    it('rejects non-existent calendar dates like Feb 31 in attendance records and settings', () => {
+      const invalidAttendancePayload = {
+        subjects: [],
+        attendance: [
+          {
+            id: 'rec-bad',
+            subjectId: 'sub-1',
+            date: '2026-02-31',
+            status: 'present',
+          },
+        ],
+      };
+      expect(validateImportPayload(invalidAttendancePayload).valid).toBe(false);
+
+      const invalidEndDatePayload = {
+        subjects: [],
+        attendance: [],
+        settings: {
+          semesterEndDate: '2026-04-31',
+          globalThreshold: 0.75,
+          warningBuffer: 0.05,
+          notificationsEnabled: true,
+          reminderMinutesBefore: 15,
+          holidayMode: false,
+          hapticsEnabled: true,
+          theme: 'light',
+        },
+      };
+      expect(validateImportPayload(invalidEndDatePayload).valid).toBe(false);
+
+      const badHolidayPayload = {
+        subjects: [],
+        attendance: [],
+        settings: {
+          semesterEndDate: '2026-12-15',
+          globalThreshold: 0.75,
+          warningBuffer: 0.05,
+          notificationsEnabled: true,
+          reminderMinutesBefore: 15,
+          holidayMode: false,
+          hapticsEnabled: true,
+          theme: 'light',
+          holidays: [
+            { id: 'h-bad-date', name: 'Bad Date', startDate: '2026-02-30', endDate: '2026-03-01' },
+            { id: 'h-inverted', name: 'Inverted', startDate: '2026-05-10', endDate: '2026-05-01' },
+            { id: 'h-ok', name: 'Valid Break', startDate: '2026-05-01', endDate: '2026-05-03' },
+          ],
+        },
+      };
+      const res = validateImportPayload(badHolidayPayload);
+      expect(res.valid).toBe(true);
+      expect(res.data?.settings?.holidays).toHaveLength(1);
+      expect(res.data?.settings?.holidays?.[0].id).toBe('h-ok');
+    });
   });
 });

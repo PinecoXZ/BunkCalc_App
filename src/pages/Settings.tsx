@@ -7,7 +7,8 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { AppModal } from '../components/AppModal';
 import { PinSetupModal } from '../components/PinSetupModal';
 import { ArchiveSemesterModal } from '../components/settings/ArchiveSemesterModal';
-import { APP_VERSION_NAME } from '../lib/constants';
+import { APP_VERSION_NAME, GITHUB_REPO_NAME, GITHUB_REPO_OWNER } from '../lib/constants';
+import { executeTimetableImport } from '../lib/importActions';
 import { registerBackHandler } from '../lib/backHandler';
 
 import SubHeader from '../components/settings/SubHeader';
@@ -23,6 +24,9 @@ import AboutSettings from '../components/settings/AboutSettings';
 
 const LegalModal = lazy(() => import('../components/LegalModal'));
 const FaqSection = lazy(() => import('../components/FaqSection'));
+const TimetableImportModal = lazy(() => import('../components/TimetableImportModal'));
+const HolidayImportModal = lazy(() => import('../components/HolidayImportModal'));
+const ShareSectionModal = lazy(() => import('../components/ShareSectionModal'));
 
 import { Share } from '@capacitor/share';
 import { suppressAppLockTemporarily } from '../lib/appLockBridge';
@@ -41,8 +45,8 @@ type SubPage =
   | null;
 
 const Settings: React.FC = () => {
-  const { settings, setSettings, addHoliday, addMultipleHolidays, updateHoliday, deleteHoliday, archivedSemesters, archiveSemester, deleteArchivedSemester } = useSettings();
-  const { subjects, deleteSubject, updateAllSubjectsThreshold } = useSubjects();
+  const { settings, setSettings, addHoliday, addMultipleHolidays, applyCalendarImport, updateHoliday, deleteHoliday, archivedSemesters, archiveSemester, deleteArchivedSemester } = useSettings();
+  const { subjects, deleteSubject, updateAllSubjectsThreshold, mergeImportedSubjects, replaceAllSubjectsWithReset } = useSubjects();
   const { records } = useAttendance();
   const [activeSubPage, setActiveSubPage] = useState<SubPage>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -50,6 +54,9 @@ const Settings: React.FC = () => {
 
   const [legal, setLegal] = useState<{ title: string; type: 'privacy' | 'terms' } | null>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
+  const [showTimetableImport, setShowTimetableImport] = useState(false);
+  const [showHolidayImport, setShowHolidayImport] = useState(false);
+  const [showShareSection, setShowShareSection] = useState(false);
 
   // AppModal State
   const [modal, setModal] = useState<{
@@ -65,7 +72,7 @@ const Settings: React.FC = () => {
 
   // Hardware Back Button listener for subpages & modals in Settings
   useEffect(() => {
-    if (!activeSubPage && !legal && !showArchiveModal && !pinModalMode && !modal) {
+    if (showTimetableImport || showHolidayImport || showShareSection || (!activeSubPage && !legal && !showArchiveModal && !pinModalMode && !modal)) {
       return;
     }
 
@@ -94,7 +101,7 @@ const Settings: React.FC = () => {
     });
 
     return unregister;
-  }, [activeSubPage, legal, showArchiveModal, pinModalMode, modal]);
+  }, [showTimetableImport, showHolidayImport, showShareSection, activeSubPage, legal, showArchiveModal, pinModalMode, modal]);
 
   const handleShare = async () => {
     try {
@@ -138,14 +145,7 @@ const Settings: React.FC = () => {
   };
 
   const handleRate = () => {
-    setModal({
-      isOpen: true,
-      title: "Coming Soon",
-      message: "Thank you for your support! App store links will be active in the production release.",
-      type: "alert",
-      confirmText: "OK",
-      onConfirm: () => setModal(null)
-    });
+    window.open(`https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleDeleteSubject = (id: string, name: string) => {
@@ -543,6 +543,7 @@ const Settings: React.FC = () => {
           addMultipleHolidays={addMultipleHolidays}
           updateHoliday={updateHoliday}
           deleteHoliday={deleteHoliday}
+          onOpenCalendarScan={() => setShowHolidayImport(true)}
           onBack={() => setActiveSubPage(null)}
           onShowModal={handleShowSubModal}
         />
@@ -555,6 +556,7 @@ const Settings: React.FC = () => {
           settings={settings}
           records={records}
           onBack={() => setActiveSubPage(null)}
+          onOpenShareSection={() => setShowShareSection(true)}
           onShowModal={handleShowSubModal}
         />
       )}
@@ -594,6 +596,8 @@ const Settings: React.FC = () => {
         <SubjectSettings
           subjects={subjects}
           onDeleteSubject={handleDeleteSubject}
+          onOpenTimetableImport={() => setShowTimetableImport(true)}
+          onOpenShareSection={() => setShowShareSection(true)}
           onBack={() => setActiveSubPage(null)}
         />
       )}
@@ -686,14 +690,26 @@ const Settings: React.FC = () => {
           initialMode={pinModalMode}
           currentPin={settings.appLockPin}
           onClose={() => setPinModalMode(null)}
-          onSuccess={(pin) => {
+          onSuccess={async (pin) => {
             if (pinModalMode === 'disable') {
-              setSettings({
+              await setSettings({
                 ...settings,
                 appLockEnabled: false,
                 appLockPin: undefined,
               });
+              const saveError = useSettings.getState().storageError;
               setPinModalMode(null);
+              if (saveError) {
+                setModal({
+                  isOpen: true,
+                  title: "Save Failed",
+                  message: saveError,
+                  type: "error",
+                  confirmText: "OK",
+                  onConfirm: () => setModal(null)
+                });
+                return;
+              }
               setModal({
                 isOpen: true,
                 title: "App Lock Disabled",
@@ -704,15 +720,28 @@ const Settings: React.FC = () => {
               });
               return;
             }
-            setSettings({
+            const nextTitle = pinModalMode === 'change' ? "PIN Changed" : "PIN Configured";
+            await setSettings({
               ...settings,
               appLockEnabled: true,
               appLockPin: pin,
             });
+            const saveError = useSettings.getState().storageError;
             setPinModalMode(null);
+            if (saveError) {
+              setModal({
+                isOpen: true,
+                title: "Save Failed",
+                message: saveError,
+                type: "error",
+                confirmText: "OK",
+                onConfirm: () => setModal(null)
+              });
+              return;
+            }
             setModal({
               isOpen: true,
-              title: pinModalMode === 'change' ? "PIN Changed" : "PIN Configured",
+              title: nextTitle,
               message: "Your 4-digit passcode protection is active.",
               type: "success",
               confirmText: "Great!",
@@ -720,6 +749,85 @@ const Settings: React.FC = () => {
             });
           }}
         />
+      )}
+
+      {showTimetableImport && (
+        <Suspense fallback={<SkeletonLoader height="h-64" />}>
+          <TimetableImportModal
+            isOpen={showTimetableImport}
+            onClose={() => setShowTimetableImport(false)}
+            existingSubjects={subjects}
+            existingRecordsCount={records.length}
+            defaultThreshold={settings.globalThreshold}
+            allowReplaceMode={true}
+            onConfirmImport={async (imported, strategy) => {
+              const notice = await executeTimetableImport(imported, strategy, {
+                replaceAllSubjectsWithReset,
+                mergeImportedSubjects,
+                getStorageError: () => useSubjects.getState().storageError,
+              });
+              setModal({
+                isOpen: true,
+                ...notice,
+                confirmText: 'Done',
+                onConfirm: () => setModal(null),
+              });
+            }}
+          />
+        </Suspense>
+      )}
+
+      {showShareSection && (
+        <Suspense fallback={<SkeletonLoader height="h-64" />}>
+          <ShareSectionModal
+            isOpen={showShareSection}
+            onClose={() => setShowShareSection(false)}
+            subjects={subjects}
+            onShowNotice={(notice) =>
+              setModal({
+                isOpen: true,
+                ...notice,
+                confirmText: 'OK',
+                onConfirm: () => setModal(null),
+              })
+            }
+          />
+        </Suspense>
+      )}
+
+      {showHolidayImport && (
+        <Suspense fallback={<SkeletonLoader height="h-64" />}>
+          <HolidayImportModal
+            isOpen={showHolidayImport}
+            onClose={() => setShowHolidayImport(false)}
+            existingHolidays={settings.holidays || []}
+            currentSemesterEndDate={settings.semesterEndDate}
+            onConfirmImport={async (holidaysToImport, newSemesterEndDate) => {
+              const { addedCount, updatedEndDate } = await applyCalendarImport(
+                holidaysToImport,
+                newSemesterEndDate
+              );
+              const err = useSettings.getState().storageError;
+              if (err) throw new Error(err);
+
+              setModal({
+                isOpen: true,
+                title: addedCount > 0 || updatedEndDate ? 'Calendar Imported' : 'Already Added',
+                message:
+                  addedCount > 0 && updatedEndDate
+                    ? `Added ${addedCount} holiday break(s) and updated Semester End Date to ${newSemesterEndDate}.`
+                    : addedCount > 0
+                      ? `Added ${addedCount} holiday break(s) from your academic calendar.`
+                      : updatedEndDate
+                        ? `Updated Semester End Date to ${newSemesterEndDate}.`
+                        : 'All selected holidays are already in your schedule.',
+                type: addedCount > 0 || updatedEndDate ? 'success' : 'alert',
+                confirmText: 'Done',
+                onConfirm: () => setModal(null),
+              });
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

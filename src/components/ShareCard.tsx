@@ -20,9 +20,9 @@ export const ShareCard: React.FC<Props> = ({ subjects, records, theme = 'neon' }
   const subjectWithStats = React.useMemo(() => {
     return subjects.map((s) => ({
       subject: s,
-      stats: calculateSubjectStats(s, records, settings.semesterEndDate, settings.holidays),
+      stats: calculateSubjectStats(s, records, settings.semesterEndDate, settings.holidays, settings.globalThreshold),
     }));
-  }, [subjects, records, settings.semesterEndDate, settings.holidays]);
+  }, [subjects, records, settings.semesterEndDate, settings.holidays, settings.globalThreshold]);
 
   const overallStats = React.useMemo(() => {
     return calculateOverallStats(
@@ -35,11 +35,12 @@ export const ShareCard: React.FC<Props> = ({ subjects, records, theme = 'neon' }
   }, [subjects, records, settings.semesterEndDate, settings.holidays, settings.globalThreshold]);
 
   const themeProps = {
-    overallPct: overallStats.percentage,
+    overallPct: overallStats.exactPercentage,
     isSafe: overallStats.isSafe,
     totalAttended: overallStats.totalAttended,
     totalPossible: overallStats.totalClasses,
     totalSafeBunks: overallStats.totalSafeBunks,
+    globalThreshold: settings.globalThreshold,
     subjectWithStats,
   };
 

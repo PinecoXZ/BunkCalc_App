@@ -7,6 +7,7 @@ export const MemeThemeCard: React.FC<ThemeCardProps> = ({
   totalSafeBunks,
   totalAttended,
   totalPossible,
+  globalThreshold = 0.75,
   subjectWithStats,
 }) => {
   // Rank and meme analysis
@@ -318,7 +319,7 @@ export const MemeThemeCard: React.FC<ThemeCardProps> = ({
         <p style={{ fontSize: '10px', color: '#94a3b8', margin: 0 }}>
           {mostBunked
             ? `Attendance: ${mostBunked.stats.attendancePct.toFixed(1)}% • ${
-                mostBunked.stats.attendancePct >= (mostBunked.subject.threshold * 100)
+                mostBunked.stats.attendancePct >= ((mostBunked.subject.threshold ?? globalThreshold) * 100)
                   ? 'Safe for now'
                   : 'Subject in danger zone'
               }`
@@ -365,7 +366,7 @@ export const MemeThemeCard: React.FC<ThemeCardProps> = ({
             BunkCalc
           </p>
           <p style={{ fontSize: '8px', color: '#94a3b8', margin: 0, fontWeight: 700 }}>
-            75% Attendance Survival Engine
+            {Math.round(globalThreshold * 100)}% Attendance Survival Engine
           </p>
         </div>
         <span

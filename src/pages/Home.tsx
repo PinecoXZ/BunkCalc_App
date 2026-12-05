@@ -1,4 +1,5 @@
 import React, { useState, useMemo, Suspense, lazy } from 'react';
+import { DocumentUpload, Qr } from 'reicon-react';
 import { useSubjects } from '../store/useSubjects';
 import { useAttendance } from '../store/useAttendance';
 import { useSettings } from '../store/useSettings';
@@ -9,6 +10,7 @@ import ThemedIcon from '../components/ThemedIcon';
 import HelpTooltip from '../components/HelpTooltip';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { calculateSubjectStats, calculateOverallStats, calculateAttendanceStreak } from '../lib/calculations';
+import { executeTimetableImport } from '../lib/importActions';
 import type { Subject } from '../lib/types';
 import SemesterProgress from '../components/SemesterProgress';
 import SemesterEndedSummaryCard from '../components/SemesterEndedSummaryCard';
@@ -22,6 +24,8 @@ import { isSemesterEnded } from '../lib/dateUtils';
 // Lazy loaded heavy components
 const TimetableGrid = lazy(() => import('../components/TimetableGrid'));
 const SubjectModal = lazy(() => import('../components/SubjectModal'));
+const TimetableImportModal = lazy(() => import('../components/TimetableImportModal'));
+const ShareSectionModal = lazy(() => import('../components/ShareSectionModal'));
 
 interface Props {
   onSelectSubject: (subject: Subject) => void;
@@ -29,7 +33,14 @@ interface Props {
 }
 
 const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
-  const { subjects, addSubject, updateSubject, deleteSubject } = useSubjects();
+  const {
+    subjects,
+    addSubject,
+    updateSubject,
+    deleteSubject,
+    mergeImportedSubjects,
+    replaceAllSubjectsWithReset,
+  } = useSubjects();
   const records = useAttendance((state) => state.records);
   const settings = useSettings((state) => state.settings);
   const setSettings = useSettings((state) => state.setSettings);
@@ -41,6 +52,8 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
 
   const [modalMode, setModalMode] = useState<'none' | 'add' | 'edit'>('none');
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [viewMode, setViewMode] = useState<'dashboard' | 'timetable'>('dashboard');
   const [showWeeklyStrategy, setShowWeeklyStrategy] = useState(false);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
@@ -60,12 +73,13 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
   // Hardware Back Button listener for Home modals and view mode
   React.useEffect(() => {
     if (
-      modalMode === 'none' &&
+      showImportModal ||
+      (modalMode === 'none' &&
       !showWeeklyStrategy &&
       viewMode === 'dashboard' &&
       !deleteTarget &&
       !showArchiveModal &&
-      !infoModal
+      !infoModal)
     ) {
       return;
     }
@@ -100,7 +114,7 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
     });
 
     return unregister;
-  }, [modalMode, showWeeklyStrategy, viewMode, deleteTarget, showArchiveModal, infoModal]);
+  }, [showImportModal, modalMode, showWeeklyStrategy, viewMode, deleteTarget, showArchiveModal, infoModal]);
 
   // Compute Overall Bunk Budget & Overall Attendance using consolidated calculation engine
   const overallStats = React.useMemo(() => {
@@ -270,6 +284,14 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
             </div>
           )}
           <button
+            onClick={() => setShowImportModal(true)}
+            className="neu-btn w-10 h-10 rounded-2xl flex items-center justify-center text-purple-500 active:scale-[0.98]"
+            aria-label="Import Timetable"
+            title="Import Timetable (Photo / PDF)"
+          >
+            <DocumentUpload size={20} weight="Outline" />
+          </button>
+          <button
             onClick={onOpenCalendar}
             className="neu-btn w-10 h-10 rounded-2xl flex items-center justify-center text-blue-500"
             aria-label="Open Calendar"
@@ -377,6 +399,7 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
                 label={semesterEnded ? 'Final Attendance' : 'Overall Attendance'}
                 isSemesterEnded={semesterEnded}
                 thresholdPct={Math.round(settings.globalThreshold * 100)}
+                warningBufferPct={Math.round(settings.warningBuffer * 100)}
               />
             </div>
           )}
@@ -575,9 +598,35 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
           </section>
         </>
       ) : (
-        <Suspense fallback={<SkeletonLoader height="h-64" />}>
-          <TimetableGrid />
-        </Suspense>
+        <div className="space-y-4">
+          {subjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowShareModal(true)}
+              className="w-full neu-card rounded-3xl p-4 flex items-center justify-between gap-3 text-left border border-purple-500/20 active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl neu-inset flex items-center justify-center text-purple-500 shrink-0">
+                  <Qr size={20} weight="Outline" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider truncate">
+                    Share Section Timetable
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                    Send QR, link or .bunkcalc file offline to classmates
+                  </p>
+                </div>
+              </div>
+              <span className="neu-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 shrink-0">
+                Share QR
+              </span>
+            </button>
+          )}
+          <Suspense fallback={<SkeletonLoader height="h-64" />}>
+            <TimetableGrid />
+          </Suspense>
+        </div>
       )}
 
       {modalMode !== 'none' && (
@@ -634,6 +683,40 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
           confirmText="OK"
           onConfirm={() => setInfoModal(null)}
         />
+      )}
+
+      {showImportModal && (
+        <Suspense fallback={<SkeletonLoader height="h-64" />}>
+          <TimetableImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            existingSubjects={subjects}
+            existingRecordsCount={records.length}
+            defaultThreshold={settings.globalThreshold}
+            allowReplaceMode={true}
+            onConfirmImport={async (imported, strategy) => {
+              const notice = await executeTimetableImport(imported, strategy, {
+                replaceAllSubjectsWithReset,
+                mergeImportedSubjects,
+                getStorageError: () => useSubjects.getState().storageError,
+              });
+              setInfoModal({ isOpen: true, ...notice });
+            }}
+          />
+        </Suspense>
+      )}
+
+      {showShareModal && (
+        <Suspense fallback={<SkeletonLoader height="h-64" />}>
+          <ShareSectionModal
+            isOpen={showShareModal}
+            onClose={() => setShowShareModal(false)}
+            subjects={subjects}
+            onShowNotice={(notice) =>
+              setInfoModal({ isOpen: true, ...notice })
+            }
+          />
+        </Suspense>
       )}
     </div>
   );

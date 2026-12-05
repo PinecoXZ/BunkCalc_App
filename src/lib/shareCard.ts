@@ -1,4 +1,3 @@
-import html2canvas from 'html2canvas';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
@@ -35,6 +34,7 @@ export const shareAttendanceCard = async (): Promise<{ success: boolean; method?
     tempContainer.appendChild(cloned);
     document.body.appendChild(tempContainer);
 
+    const { default: html2canvas } = await import('html2canvas');
     const canvas = await html2canvas(cloned, {
       backgroundColor: '#020617', // slate-950
       scale: typeof window !== 'undefined' ? Math.max(2, Math.min(3, window.devicePixelRatio || 2)) : 2,

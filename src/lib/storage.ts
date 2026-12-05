@@ -10,6 +10,7 @@ import { APP_VERSION_NAME } from './constants';
 import { suppressAppLockTemporarily } from './appLockBridge';
 import { cancelAllNotifications } from './notifications';
 import { buildAttendanceReportPdf } from './pdfReport';
+import { hashPin, isHashedPin } from './pinUtils';
 
 const escapeCsvField = (field: string): string => {
   if (/[,"\n\r]/.test(field) || /^[=+\-@\t\r]/.test(field)) {
@@ -18,13 +19,17 @@ const escapeCsvField = (field: string): string => {
   return field;
 };
 
-const bytesToBase64 = (bytes: Uint8Array): string => {
+export const bytesToBase64 = (bytes: Uint8Array): string => {
+  const chunkSize = 0x8000;
   let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
   return btoa(binary);
 };
 
-const toBase64 = (str: string): string => bytesToBase64(new TextEncoder().encode(str));
+export const toBase64 = (str: string): string => bytesToBase64(new TextEncoder().encode(str));
 
 const STORAGE_VERSION = 3;
 
@@ -45,6 +50,7 @@ export const getFromStorage = async <T>(key: string): Promise<T | null> => {
     return null;
   }
 };
+
 
 
 export const clearAllStorage = async () => {
@@ -82,6 +88,64 @@ export const migrateStorageIfNeeded = async () => {
   }
 };
 
+const isShareCancelledError = (err: unknown): boolean => {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes('cancel') || msg.includes('abort');
+};
+
+export const shareOrDownloadFile = async ({
+  fileName,
+  base64Data,
+  webBlobParts,
+  mimeType,
+  title,
+  text,
+  dialogTitle,
+}: {
+  fileName: string;
+  base64Data: string;
+  webBlobParts: BlobPart[];
+  mimeType: string;
+  title: string;
+  text: string;
+  dialogTitle: string;
+}) => {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const savedFile = await Filesystem.writeFile({
+        path: fileName,
+        data: base64Data,
+        directory: Directory.Cache,
+      });
+
+      suppressAppLockTemporarily();
+      await Share.share({
+        title,
+        text,
+        files: [savedFile.uri],
+        dialogTitle,
+      });
+      return;
+    } catch (err) {
+      if (isShareCancelledError(err)) {
+        return;
+      }
+      throw err;
+    }
+  }
+
+  const blob = new Blob(webBlobParts, { type: mimeType });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
 export const exportAppState = async () => {
   const subjects = await getFromStorage('subjects');
   const attendance = await getFromStorage('attendance_records');
@@ -102,42 +166,18 @@ export const exportAppState = async () => {
     version: APP_VERSION_NAME
   };
 
+  const jsonStr = JSON.stringify(data, null, 2);
   const fileName = `bunkcalc_backup_${toISODateStr(new Date())}.json`;
 
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const jsonStr = JSON.stringify(data, null, 2);
-      const base64Data = toBase64(jsonStr);
-      
-      const savedFile = await Filesystem.writeFile({
-        path: fileName,
-        data: base64Data,
-        directory: Directory.Cache,
-      });
-
-      suppressAppLockTemporarily();
-      await Share.share({
-        title: 'BunkCalc Backup',
-        text: 'My BunkCalc Attendance Backup file.',
-        files: [savedFile.uri],
-        dialogTitle: 'Save BunkCalc Backup',
-      });
-      return;
-    } catch (err) {
-      console.error('Native app backup share failed, falling back to web download:', err);
-    }
-  }
-
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  await shareOrDownloadFile({
+    fileName,
+    base64Data: toBase64(jsonStr),
+    webBlobParts: [jsonStr],
+    mimeType: 'application/json',
+    title: 'BunkCalc Backup',
+    text: 'My BunkCalc Attendance Backup file.',
+    dialogTitle: 'Save BunkCalc Backup',
+  });
 };
 
 export const importAppState = async (file: File): Promise<unknown> => {
@@ -158,6 +198,12 @@ export const importAppState = async (file: File): Promise<unknown> => {
         }
         
         const cleanData = validated.data;
+        if (cleanData.settings?.appLockPin && !isHashedPin(cleanData.settings.appLockPin)) {
+          cleanData.settings = {
+            ...cleanData.settings,
+            appLockPin: await hashPin(cleanData.settings.appLockPin),
+          };
+        }
         if (cleanData.subjects) await saveToStorage('subjects', cleanData.subjects);
         if (cleanData.attendance) await saveToStorage('attendance_records', cleanData.attendance);
         if (cleanData.settings) await saveToStorage('app_settings', cleanData.settings);
@@ -188,40 +234,16 @@ export const exportToCSV = async () => {
   
   const csvContent = [header, ...rows].join('\n');
   const fileName = `bunkcalc_attendance_${toISODateStr(new Date())}.csv`;
-  
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const base64Data = toBase64(csvContent);
-      
-      const savedFile = await Filesystem.writeFile({
-        path: fileName,
-        data: base64Data,
-        directory: Directory.Cache,
-      });
 
-      suppressAppLockTemporarily();
-      await Share.share({
-        title: 'BunkCalc CSV Report',
-        text: 'My BunkCalc Attendance Report.',
-        files: [savedFile.uri],
-        dialogTitle: 'Save BunkCalc CSV',
-      });
-      return;
-    } catch (err) {
-      console.error('Native app CSV share failed, falling back to web download:', err);
-    }
-  }
-
-  const blob = new Blob([csvContent], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  await shareOrDownloadFile({
+    fileName,
+    base64Data: toBase64(csvContent),
+    webBlobParts: [csvContent],
+    mimeType: 'text/csv',
+    title: 'BunkCalc CSV Report',
+    text: 'My BunkCalc Attendance Report.',
+    dialogTitle: 'Save BunkCalc CSV',
+  });
 };
 
 export const exportToPDF = async () => {
@@ -261,42 +283,20 @@ export const exportToPDF = async () => {
   });
 
   const fileName = `bunkcalc_report_${toISODateStr(new Date())}.pdf`;
-
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const base64Data = bytesToBase64(pdfBytes);
-      const savedFile = await Filesystem.writeFile({
-        path: fileName,
-        data: base64Data,
-        directory: Directory.Cache,
-      });
-
-      suppressAppLockTemporarily();
-      await Share.share({
-        title: 'BunkCalc Attendance Report',
-        text: 'My BunkCalc Attendance Report (PDF).',
-        files: [savedFile.uri],
-        dialogTitle: 'Share Attendance Report',
-      });
-      return;
-    } catch (err) {
-      console.error('Native PDF share failed, falling back to browser download:', err);
-    }
-  }
-
   const pdfBuffer = pdfBytes.buffer.slice(
     pdfBytes.byteOffset,
     pdfBytes.byteOffset + pdfBytes.byteLength
   ) as ArrayBuffer;
-  const blob = new Blob([pdfBuffer], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+
+  await shareOrDownloadFile({
+    fileName,
+    base64Data: bytesToBase64(pdfBytes),
+    webBlobParts: [pdfBuffer],
+    mimeType: 'application/pdf',
+    title: 'BunkCalc Attendance Report',
+    text: 'My BunkCalc Attendance Report (PDF).',
+    dialogTitle: 'Share Attendance Report',
+  });
 };
 
 

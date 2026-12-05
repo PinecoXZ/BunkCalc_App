@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import type { AttendanceRecord } from '../lib/types';
 import { saveToStorage, getFromStorage } from '../lib/storage';
 import { handleAttendanceAlerts } from '../lib/notifications';
-import { calculateAttendanceStreak } from '../lib/calculations';
 import { syncNotificationsAndWidgets } from './syncHelpers';
 import { useSubjects } from './useSubjects';
 import { useSettings } from './useSettings';
@@ -24,8 +23,28 @@ interface AttendanceState {
   undoLastAction: () => Promise<void>;
   clearLastAction: () => void;
   loadRecords: () => Promise<void>;
-  getStreak: () => number;
   deleteRecordsForSubject: (subjectId: string) => Promise<void>;
+  clearAllRecords: () => Promise<boolean>;
+}
+
+async function persistRecords(
+  records: AttendanceRecord[],
+  previousState: { records: AttendanceRecord[]; lastAction: LastAction | null },
+  errorMessage: string,
+  set: (partial: Partial<AttendanceState>) => void
+): Promise<boolean> {
+  try {
+    await saveToStorage('attendance_records', records);
+    return true;
+  } catch (err) {
+    console.error('Failed to persist attendance_records:', err);
+    set({
+      records: previousState.records,
+      lastAction: previousState.lastAction,
+      storageError: errorMessage,
+    });
+    return false;
+  }
 }
 
 const matchesRecordTarget = (existing: AttendanceRecord, target: AttendanceRecord): boolean => {
@@ -57,30 +76,30 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       };
     });
 
-    try {
-      await saveToStorage('attendance_records', newRecords);
-    } catch (err) {
-      console.error('Failed to persist attendance_records:', err);
-      set({
-        records: previousState.records,
-        lastAction: previousState.lastAction,
-        storageError: 'Failed to save attendance record to device storage.',
-      });
-      return;
-    }
+    const ok = await persistRecords(
+      newRecords,
+      previousState,
+      'Failed to save attendance record to device storage.',
+      set
+    );
+    if (!ok) return;
 
     // Advanced Notifications logic
     const allSubjects = useSubjects.getState().subjects;
     const settings = useSettings.getState().settings;
     const subject = allSubjects.find(s => s.id === record.subjectId);
     if (subject) {
-      await handleAttendanceAlerts(
-        subject, 
-        oldRecords, 
-        newRecords, 
-        settings,
-        record.slot
-      );
+      try {
+        await handleAttendanceAlerts(
+          subject,
+          oldRecords,
+          newRecords,
+          settings,
+          record.slot
+        );
+      } catch (err) {
+        console.warn('Failed to handle attendance alerts:', err);
+      }
     }
     // Re-sync scheduled class reminders and widgets to ensure marked classes are updated
     await syncNotificationsAndWidgets(allSubjects, settings, newRecords);
@@ -104,17 +123,13 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       };
     });
 
-    try {
-      await saveToStorage('attendance_records', updatedRecords);
-    } catch (err) {
-      console.error('Failed to persist attendance_records:', err);
-      set({
-        records: previousState.records,
-        lastAction: previousState.lastAction,
-        storageError: 'Failed to save attendance records to device storage.',
-      });
-      return;
-    }
+    const ok = await persistRecords(
+      updatedRecords,
+      previousState,
+      'Failed to save attendance records to device storage.',
+      set
+    );
+    if (!ok) return;
 
     const allSubjects = useSubjects.getState().subjects;
     const settings = useSettings.getState().settings;
@@ -124,7 +139,18 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       const subject = allSubjects.find(s => s.id === entry.subjectId);
       if (subject && !alertedSubjectIds.has(subject.id)) {
         alertedSubjectIds.add(subject.id);
-        await handleAttendanceAlerts(subject, oldRecords, updatedRecords, settings, entry.slot);
+        const subjectEntriesCount = newEntries.filter(e => e.subjectId === subject.id).length;
+        try {
+          await handleAttendanceAlerts(
+            subject,
+            oldRecords,
+            updatedRecords,
+            settings,
+            subjectEntriesCount > 1 ? undefined : entry.slot
+          );
+        } catch (err) {
+          console.warn('Failed to handle batch attendance alerts:', err);
+        }
       }
     }
 
@@ -147,17 +173,13 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       };
     });
     
-    try {
-      await saveToStorage('attendance_records', newRecords);
-    } catch (err) {
-      console.error('Failed to persist attendance_records:', err);
-      set({
-        records: previousState.records,
-        lastAction: previousState.lastAction,
-        storageError: 'Failed to remove attendance record from device storage.',
-      });
-      return;
-    }
+    const ok = await persistRecords(
+      newRecords,
+      previousState,
+      'Failed to remove attendance record from device storage.',
+      set
+    );
+    if (!ok) return;
 
     const allSubjects = useSubjects.getState().subjects;
     const settings = useSettings.getState().settings;
@@ -165,13 +187,17 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
     if (targetRecord) {
       const subject = allSubjects.find(s => s.id === targetRecord.subjectId);
       if (subject) {
-        await handleAttendanceAlerts(
-          subject, 
-          oldRecords, 
-          newRecords, 
-          settings,
-          targetRecord.slot
-        );
+        try {
+          await handleAttendanceAlerts(
+            subject,
+            oldRecords,
+            newRecords,
+            settings,
+            targetRecord.slot
+          );
+        } catch (err) {
+          console.warn('Failed to handle unmark alerts:', err);
+        }
       }
     }
     await syncNotificationsAndWidgets(allSubjects, settings, newRecords);
@@ -191,17 +217,13 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       };
     });
 
-    try {
-      await saveToStorage('attendance_records', updatedRecords);
-    } catch (err) {
-      console.error('Failed to persist attendance_records:', err);
-      set({
-        records: previousState.records,
-        lastAction: previousState.lastAction,
-        storageError: 'Failed to clear attendance records from device storage.',
-      });
-      return;
-    }
+    const ok = await persistRecords(
+      updatedRecords,
+      previousState,
+      'Failed to clear attendance records from device storage.',
+      set
+    );
+    if (!ok) return;
 
     const allSubjects = useSubjects.getState().subjects;
     const settings = useSettings.getState().settings;
@@ -225,17 +247,13 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       return { records: newRecords, lastAction: null, storageError: null };
     });
 
-    try {
-      await saveToStorage('attendance_records', newRecords);
-    } catch (err) {
-      console.error('Failed to persist attendance_records:', err);
-      set({
-        records: previousState.records,
-        lastAction: previousState.lastAction,
-        storageError: 'Failed to undo attendance change in device storage.',
-      });
-      return;
-    }
+    const ok = await persistRecords(
+      newRecords,
+      previousState,
+      'Failed to undo attendance change in device storage.',
+      set
+    );
+    if (!ok) return;
 
     const allSubjects = useSubjects.getState().subjects;
     const settings = useSettings.getState().settings;
@@ -243,7 +261,11 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
     // Sync threshold alerts after undo
     const subject = allSubjects.find(s => s.id === record.subjectId);
     if (subject) {
-      await handleAttendanceAlerts(subject, oldRecords, newRecords, settings, record.slot);
+      try {
+        await handleAttendanceAlerts(subject, oldRecords, newRecords, settings, record.slot);
+      } catch (err) {
+        console.warn('Failed to handle undo alerts:', err);
+      }
     }
 
     await syncNotificationsAndWidgets(allSubjects, settings, newRecords);
@@ -259,27 +281,26 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       storageError: null,
     }));
     const newRecords = get().records;
-    try {
-      await saveToStorage('attendance_records', newRecords);
-    } catch (err) {
-      console.error('Failed to persist attendance_records:', err);
-      set({
-        records: previousState.records,
-        lastAction: previousState.lastAction,
-        storageError: 'Failed to delete subject records from device storage.',
-      });
-    }
+    await persistRecords(
+      newRecords,
+      previousState,
+      'Failed to delete subject records from device storage.',
+      set
+    );
+  },
+  clearAllRecords: async () => {
+    const previousState = { records: get().records, lastAction: get().lastAction };
+    set({ records: [], lastAction: null, storageError: null });
+    return persistRecords(
+      [],
+      previousState,
+      'Failed to clear attendance records from device storage.',
+      set
+    );
   },
   loadRecords: async () => {
     const stored = await getFromStorage<AttendanceRecord[]>('attendance_records');
     if (stored) set({ records: stored });
-  },
-  getStreak: () => {
-    return calculateAttendanceStreak(
-      get().records,
-      useSubjects.getState().subjects,
-      useSettings.getState().settings.holidays
-    );
   },
 }));
 

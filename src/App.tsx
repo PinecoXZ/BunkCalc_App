@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react'
 import { useSettings } from './store/useSettings';
 import { useSubjects } from './store/useSubjects';
 import { useAttendance } from './store/useAttendance';
-import { migrateStorageIfNeeded } from './lib/storage';
+import { migrateStorageIfNeeded, saveToStorage } from './lib/storage';
 import Home from './pages/Home';
 import Today from './pages/Today';
 import Statistics from './pages/Statistics';
@@ -26,17 +26,22 @@ const SubjectDetail = lazy(() => import('./pages/SubjectDetail'));
 const GlobalHistory = lazy(() => import('./pages/GlobalHistory'));
 const OnboardingCarousel = lazy(() => import('./components/OnboardingCarousel'));
 const CalendarView = lazy(() => import('./pages/CalendarView'));
+const TimetableImportModal = lazy(() => import('./components/TimetableImportModal'));
 import { WhatsNewFlashCard } from './components/WhatsNewFlashCard';
 import { AppLockModal } from './components/AppLockModal';
 import { UpdateBanner } from './components/UpdateBanner';
 import { executeBackHandler } from './lib/backHandler';
 import { APP_VERSION_NAME } from './lib/constants';
 import { clearAppLockSuppression, shouldSuppressAppLock } from './lib/appLockBridge';
+import { decodeSectionShareInput, isSectionSharePayload } from './lib/sectionShare';
+import { normalizeLabSubjectsAndRecords } from './lib/scheduleUtils';
+import { syncWidgetData } from './lib/widgetData';
+import type { ExtractedTimetableResult } from './lib/timetableTypes';
 
 function App() {
   const { settings, loadSettings, loadArchivedSemesters, storageError: settingsError, clearStorageError: clearSettingsError } = useSettings();
-  const { loadSubjects, subjects, storageError: subjectsError, clearStorageError: clearSubjectsError } = useSubjects();
-  const { loadRecords, storageError: attendanceError, clearStorageError: clearAttendanceError } = useAttendance();
+  const { loadSubjects, subjects, addMultipleSubjects, mergeImportedSubjects, replaceAllSubjectsWithReset, storageError: subjectsError, clearStorageError: clearSubjectsError } = useSubjects();
+  const { loadRecords, records, storageError: attendanceError, clearStorageError: clearAttendanceError } = useAttendance();
 
   const activeStorageError = attendanceError || subjectsError || settingsError;
   const clearAllStorageErrors = useCallback(() => {
@@ -68,6 +73,12 @@ function App() {
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [pendingShareResult, setPendingShareResult] = useState<ExtractedTimetableResult | null>(null);
+  const [shareModalInfo, setShareModalInfo] = useState<{
+    title: string;
+    message: string;
+    type?: 'error' | 'alert' | 'success';
+  } | null>(null);
 
   const navStateRef = useRef({
     showSplash,
@@ -135,6 +146,96 @@ function App() {
     };
   }, []);
 
+  // ── Deep-link & shared section import listener (`bunkcalc://import?d=...`) ──
+  useEffect(() => {
+    let cancelled = false;
+    let urlListener: { remove: () => Promise<void> } | null = null;
+
+    const handleIncomingUrl = async (rawUrl: string | undefined | null) => {
+      if (!rawUrl) return;
+      try {
+        const parsedUrl = new URL(rawUrl);
+        if (parsedUrl.protocol === 'bunkcalc:' && parsedUrl.hostname === 'open') {
+          const targetTab = parsedUrl.searchParams.get('tab');
+          if (
+            targetTab === 'dashboard' ||
+            targetTab === 'today' ||
+            targetTab === 'stats' ||
+            targetTab === 'settings'
+          ) {
+            if (!cancelled) {
+              setSelectedSubject(null);
+              setShowHistory(false);
+              setShowCalendar(false);
+              setActiveTab(targetTab);
+            }
+          }
+          return;
+        }
+      } catch {
+        // Not a URL — fall through to section share check
+      }
+
+      if (!isSectionSharePayload(rawUrl)) return;
+      try {
+        const decoded = await decodeSectionShareInput(rawUrl);
+        if (!cancelled) {
+          setPendingShareResult(decoded);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setShareModalInfo({
+            title: 'Invalid Share Link',
+            message:
+              err instanceof Error
+                ? err.message
+                : 'Could not decode this section timetable link.',
+            type: 'error',
+          });
+        }
+      }
+    };
+
+    try {
+      if (window.location.search) {
+        const params = new URLSearchParams(window.location.search);
+        const queryShare = params.get('d') || params.get('import');
+        if (queryShare && isSectionSharePayload(queryShare)) {
+          void handleIncomingUrl(queryShare);
+        }
+      }
+    } catch {
+      // ignore malformed URL query string
+    }
+
+    const setupDeepLinks = async () => {
+      try {
+        const { App: CapApp } = await import('@capacitor/app');
+        const launch = await CapApp.getLaunchUrl().catch(() => null);
+        if (launch?.url) {
+          await handleIncomingUrl(launch.url);
+        }
+        const listener = await CapApp.addListener('appUrlOpen', (event) => {
+          void handleIncomingUrl(event.url);
+        });
+        if (cancelled) {
+          listener.remove().catch(() => {});
+        } else {
+          urlListener = listener;
+        }
+      } catch {
+        // Capacitor App plugin not available in pure browser context
+      }
+    };
+
+    void setupDeepLinks();
+
+    return () => {
+      cancelled = true;
+      urlListener?.remove().catch(() => {});
+    };
+  }, []);
+
   // ── Load data in parallel with splash animation ──
   useEffect(() => {
     let cancelled = false;
@@ -156,20 +257,48 @@ function App() {
         ]);
         initSucceeded = true;
 
-        const currentSubjects = useSubjects.getState().subjects;
+        let currentSubjects = useSubjects.getState().subjects;
         const currentSettings = useSettings.getState().settings;
-        const currentRecords = useAttendance.getState().records;
+        let currentRecords = useAttendance.getState().records;
+
+        // Heal any legacy/imported 2-hour labs saved as consecutive 1-hour slots
+        const normalizedLabState = normalizeLabSubjectsAndRecords(
+          currentSubjects,
+          currentRecords
+        );
+        if (normalizedLabState.changedSubjects) {
+          currentSubjects = normalizedLabState.subjects;
+          useSubjects.setState({ subjects: currentSubjects });
+          await saveToStorage('subjects', currentSubjects).catch((e) =>
+            console.warn('Failed to persist normalized lab subjects:', e)
+          );
+        }
+        if (normalizedLabState.changedRecords) {
+          currentRecords = normalizedLabState.records;
+          useAttendance.setState({ records: currentRecords });
+          await saveToStorage('attendance_records', currentRecords).catch((e) =>
+            console.warn('Failed to persist deduplicated lab records:', e)
+          );
+        }
 
         if (!cancelled && currentSettings.appLockEnabled && currentSettings.appLockPin) {
           setIsAppLocked(true);
         }
 
-        await initNotificationActionTypes();
+        try {
+          await initNotificationActionTypes();
 
-        if (currentSubjects.length > 0) {
-          await scheduleDailyClassReminders(currentSubjects, currentSettings, currentRecords);
-        } else {
-          await cancelAllNotifications();
+          if (currentSubjects.length > 0) {
+            await scheduleDailyClassReminders(currentSubjects, currentSettings, currentRecords);
+          } else {
+            await cancelAllNotifications();
+          }
+          await syncWidgetData(currentSubjects, currentRecords, currentSettings);
+        } catch (notifErr) {
+          console.warn('Notification initialization failed:', notifErr);
+        }
+
+        if (currentSubjects.length === 0) {
           try {
             if (!localStorage.getItem('bunkcalc_last_seen_version')) {
               localStorage.setItem('bunkcalc_last_seen_version', APP_VERSION_NAME);
@@ -321,6 +450,10 @@ function App() {
     });
   }, []);
 
+  const isLockOverlayActive = Boolean(
+    settings?.appLockEnabled && settings?.appLockPin && isAppLocked && dataReady && !showSplash
+  );
+
   // If data hasn't loaded yet AND splash finished, show a minimal loader
   if (!dataReady && !showSplash) {
     return (
@@ -339,11 +472,13 @@ function App() {
         {/* Main app content – starts hidden, fades in over 300ms */}
         {dataReady && (
           <div
+            aria-hidden={isLockOverlayActive}
+            inert={isLockOverlayActive}
             style={{
               opacity: homeVisible ? 1 : 0,
               transition: 'opacity 300ms ease-in',
             }}
-            className="min-h-screen bg-[#eef1f7] dark:bg-[#0f1218] text-slate-800 dark:text-slate-100 transition-colors duration-300 pb-24"
+            className="min-h-screen bg-[#eef1f7] dark:bg-[#0f1218] text-slate-800 dark:text-slate-100 transition-colors duration-300 pt-safe pb-24"
           >
             <UpdateBanner />
             <Suspense fallback={<div className="p-6"><SkeletonLoader height="h-64" /></div>}>
@@ -364,7 +499,7 @@ function App() {
         )}
 
         {/* What's New Flash Card - Appears only once after app update */}
-        {showWhatsNewFlashCard && (
+        {showWhatsNewFlashCard && !isLockOverlayActive && (
           <WhatsNewFlashCard
             isOpen={true}
             onClose={() => {
@@ -379,7 +514,7 @@ function App() {
         )}
 
         {/* Security PIN & Fingerprint Lock Overlay */}
-        {settings?.appLockEnabled && settings?.appLockPin && isAppLocked && dataReady && !showSplash && (
+        {isLockOverlayActive && settings?.appLockPin && (
           <AppLockModal
             correctPin={settings.appLockPin}
             biometricsEnabled={settings?.biometricsEnabled !== false}
@@ -396,6 +531,67 @@ function App() {
             type="error"
             confirmText="OK"
             onConfirm={clearAllStorageErrors}
+          />
+        )}
+
+        {/* Shared Section Deep-Link Review & Import */}
+        {pendingShareResult && dataReady && !showSplash && !isLockOverlayActive && (
+          <Suspense fallback={<SkeletonLoader height="h-64" />}>
+            <TimetableImportModal
+              isOpen={true}
+              initialResult={pendingShareResult}
+              onClose={() => setPendingShareResult(null)}
+              existingSubjects={subjects}
+              existingRecordsCount={records.length}
+              defaultThreshold={settings?.globalThreshold ?? 0.75}
+              allowReplaceMode={subjects.length > 0}
+              onConfirmImport={async (imported, strategy) => {
+                if (subjects.length === 0) {
+                  await addMultipleSubjects(imported);
+                  const err = useSubjects.getState().storageError;
+                  if (err) throw new Error(err);
+                  setShowOnboarding(false);
+                  setShareModalInfo({
+                    title: 'Section Timetable Loaded',
+                    message: `Imported ${imported.length} shared subject(s) into your timetable.`,
+                    type: 'success',
+                  });
+                  return;
+                }
+                if (strategy === 'replace') {
+                  const ok = await replaceAllSubjectsWithReset(imported);
+                  if (!ok) {
+                    throw new Error(useSubjects.getState().storageError || 'Failed to replace timetable.');
+                  }
+                  setShareModalInfo({
+                    title: 'Timetable Replaced',
+                    message: `Loaded ${imported.length} subject(s) from shared section timetable.`,
+                    type: 'success',
+                  });
+                  return;
+                }
+                const res = await mergeImportedSubjects(imported);
+                if (!res.ok) {
+                  throw new Error(useSubjects.getState().storageError || 'Failed to import timetable.');
+                }
+                setShareModalInfo({
+                  title: 'Timetable Imported',
+                  message: `Added ${res.added} new subject(s) and updated ${res.merged} existing subject(s).`,
+                  type: 'success',
+                });
+              }}
+            />
+          </Suspense>
+        )}
+
+        {shareModalInfo && (
+          <AppModal
+            isOpen={true}
+            title={shareModalInfo.title}
+            message={shareModalInfo.message}
+            type={shareModalInfo.type}
+            confirmText="OK"
+            onConfirm={() => setShareModalInfo(null)}
           />
         )}
       </ErrorBoundary>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { authenticateWithBiometrics, checkBiometricAvailability } from '../lib/biometrics';
 import { verifyPin } from '../lib/pinUtils';
+import { registerBackHandler } from '../lib/backHandler';
 import PinKeypad from './PinKeypad';
 
 interface Props {
@@ -10,37 +11,94 @@ interface Props {
 }
 
 const MAX_ATTEMPTS_BEFORE_LOCKOUT = 5;
+const ATTEMPTS_STORAGE_KEY = 'bunkcalc_pin_attempts';
+const LOCKOUT_UNTIL_STORAGE_KEY = 'bunkcalc_pin_lockout_until';
+
+function readPersistedLockout(): { attempts: number; remainingSec: number } {
+  try {
+    const attempts = Math.max(0, parseInt(localStorage.getItem(ATTEMPTS_STORAGE_KEY) || '0', 10) || 0);
+    const lockoutUntil = parseInt(localStorage.getItem(LOCKOUT_UNTIL_STORAGE_KEY) || '0', 10) || 0;
+    const remainingMs = lockoutUntil - Date.now();
+    return {
+      attempts,
+      remainingSec: remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0,
+    };
+  } catch {
+    return { attempts: 0, remainingSec: 0 };
+  }
+}
+
+function persistLockout(attempts: number, lockoutUntilMs: number): void {
+  try {
+    localStorage.setItem(ATTEMPTS_STORAGE_KEY, String(attempts));
+    if (lockoutUntilMs > Date.now()) {
+      localStorage.setItem(LOCKOUT_UNTIL_STORAGE_KEY, String(lockoutUntilMs));
+    } else {
+      localStorage.removeItem(LOCKOUT_UNTIL_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function clearPersistedLockout(): void {
+  try {
+    localStorage.removeItem(ATTEMPTS_STORAGE_KEY);
+    localStorage.removeItem(LOCKOUT_UNTIL_STORAGE_KEY);
+  } catch {
+    // ignore storage failures
+  }
+}
 
 export const AppLockModal: React.FC<Props> = ({ correctPin, biometricsEnabled = true, onSuccess }) => {
   const [pin, setPin] = useState('');
   const [hasError, setHasError] = useState(false);
+  const [biometricError, setBiometricError] = useState<string | null>(null);
   const [hasBiometrics, setHasBiometrics] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState(0);
-  const [lockoutRemainingSec, setLockoutRemainingSec] = useState(0);
+  const [failedAttempts, setFailedAttempts] = useState(() => readPersistedLockout().attempts);
+  const [lockoutRemainingSec, setLockoutRemainingSec] = useState(() => readPersistedLockout().remainingSec);
+  const canUseBiometrics = biometricsEnabled !== false && hasBiometrics;
 
   const onSuccessRef = useRef(onSuccess);
   useEffect(() => {
     onSuccessRef.current = onSuccess;
   }, [onSuccess]);
 
+  useEffect(() => {
+    return registerBackHandler(() => {
+      import('@capacitor/app')
+        .then(({ App: CapApp }) => CapApp.exitApp())
+        .catch(() => {});
+      return true;
+    });
+  }, []);
+
   const triggerBiometricAuth = useCallback(async () => {
+    if (biometricsEnabled === false) return;
+    setBiometricError(null);
     const res = await authenticateWithBiometrics('Scan fingerprint to unlock BunkCalc');
     if (res.success) {
+      clearPersistedLockout();
       setFailedAttempts(0);
       setLockoutRemainingSec(0);
       onSuccessRef.current();
+    } else if (res.error) {
+      setBiometricError('Biometric authentication unavailable or cancelled. Enter PIN.');
     }
-  }, []);
+  }, [biometricsEnabled]);
 
   useEffect(() => {
+    if (biometricsEnabled === false) {
+      return;
+    }
     let mounted = true;
     checkBiometricAvailability().then((status) => {
       if (mounted && status.isAvailable) {
         setHasBiometrics(true);
-        if (biometricsEnabled !== false) {
-          triggerBiometricAuth();
-        }
+        triggerBiometricAuth();
+      } else if (mounted) {
+        setHasBiometrics(false);
       }
     });
     return () => {
@@ -61,12 +119,14 @@ export const AppLockModal: React.FC<Props> = ({ correctPin, biometricsEnabled = 
     const newPin = pin + digit;
     setPin(newPin);
     setHasError(false);
+    setBiometricError(null);
 
     if (newPin.length === 4) {
       setIsVerifying(true);
       try {
         const isValid = await verifyPin(newPin, correctPin);
         if (isValid) {
+          clearPersistedLockout();
           setFailedAttempts(0);
           setLockoutRemainingSec(0);
           onSuccessRef.current();
@@ -77,6 +137,9 @@ export const AppLockModal: React.FC<Props> = ({ correctPin, biometricsEnabled = 
             const penaltyExponent = Math.floor((nextAttempts - MAX_ATTEMPTS_BEFORE_LOCKOUT) / 3);
             const cooldownSeconds = Math.min(300, 30 * Math.pow(2, penaltyExponent));
             setLockoutRemainingSec(cooldownSeconds);
+            persistLockout(nextAttempts, Date.now() + cooldownSeconds * 1000);
+          } else {
+            persistLockout(nextAttempts, 0);
           }
           setHasError(true);
           setTimeout(() => {
@@ -93,11 +156,13 @@ export const AppLockModal: React.FC<Props> = ({ correctPin, biometricsEnabled = 
   const handleDelete = () => {
     setPin(prev => prev.slice(0, -1));
     setHasError(false);
+    setBiometricError(null);
   };
 
   const handleClear = () => {
     setPin('');
     setHasError(false);
+    setBiometricError(null);
   };
 
   return (
@@ -145,8 +210,10 @@ export const AppLockModal: React.FC<Props> = ({ correctPin, biometricsEnabled = 
           <p className="text-xs font-bold text-red-500">
             Too many failed attempts. Try again in {lockoutRemainingSec}s.
           </p>
-        ) : hasError && (
+        ) : hasError ? (
           <p className="text-xs font-bold text-red-500 animate-pulse">Incorrect PIN. Try again.</p>
+        ) : biometricError && (
+          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{biometricError}</p>
         )}
 
         {/* Keypad */}
@@ -154,7 +221,7 @@ export const AppLockModal: React.FC<Props> = ({ correctPin, biometricsEnabled = 
           onDigit={handleDigit}
           onDelete={handleDelete}
           bottomLeftButton={
-            hasBiometrics ? (
+            canUseBiometrics ? (
               <button
                 onClick={triggerBiometricAuth}
                 title="Unlock with Fingerprint"
@@ -176,7 +243,7 @@ export const AppLockModal: React.FC<Props> = ({ correctPin, biometricsEnabled = 
           }
         />
 
-        {hasBiometrics && (
+        {canUseBiometrics && (
           <button
             onClick={triggerBiometricAuth}
             className="text-xs font-bold text-blue-500 dark:text-blue-400 flex items-center gap-1.5 py-2 px-4 rounded-2xl neu-btn transition-all active:scale-95 cursor-pointer"

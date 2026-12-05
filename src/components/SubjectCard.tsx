@@ -74,16 +74,7 @@ const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClic
 
   return (
     <div 
-      role="button"
-      tabIndex={0}
-      onClick={handleCardClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleCardClick();
-        }
-      }}
-      className={`neu-card rounded-3xl p-5 active:scale-[0.985] transition-all duration-200 cursor-pointer relative anim-stagger-in ${stripeClass} ${
+      className={`neu-card rounded-3xl p-5 transition-all duration-200 relative anim-stagger-in ${stripeClass} ${
         isRecoveryMode 
           ? 'border-rose-500/30' 
           : ''
@@ -91,8 +82,13 @@ const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClic
       style={{ animationDelay: `${index * 60}ms` }}
     >
       {/* Top Header */}
-      <div className="flex justify-between items-start mb-3">
-        <div className="flex-1 min-w-0 pr-3">
+      <div className="flex justify-between items-start mb-3 gap-3">
+        <button
+          type="button"
+          onClick={handleCardClick}
+          aria-label={`View ${subject.name} details`}
+          className="flex-1 min-w-0 text-left cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:scale-[0.99] transition-transform"
+        >
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-base font-extrabold truncate text-slate-900 dark:text-white">
               {subject.name}
@@ -123,12 +119,12 @@ const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClic
               </span>
             )}
           </div>
-        </div>
+        </button>
         
         <div className="flex items-center gap-2 shrink-0">
           {/* Attendance % Pill */}
           <div 
-            className={`neu-flat-sm px-3 py-1 rounded-2xl text-xs font-black tracking-tight ${
+            className={`neu-flat-sm px-3 py-1 rounded-2xl text-xs font-black tracking-tight tabular-nums ${
               isSafe 
                 ? 'text-emerald-600 dark:text-emerald-400' 
                 : 'text-rose-600 dark:text-rose-400'
@@ -140,6 +136,7 @@ const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClic
           {/* Action Menu */}
           <div className="relative" ref={menuRef}>
             <button 
+              type="button"
               onClick={handleMenuClick}
               className="neu-flat-sm w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer"
               aria-label="Options"
@@ -175,55 +172,56 @@ const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClic
         </div>
       </div>
 
-      {/* Recessed Progress Bar */}
-      <div className="neu-inset h-2 rounded-full overflow-hidden my-3 p-0.5">
-        <div 
-          className={`h-full rounded-full transition-all duration-500 ${
-            isSafe 
-              ? 'bg-gradient-to-r from-emerald-500 to-teal-500' 
-              : 'bg-gradient-to-r from-rose-500 to-amber-500'
-          }`}
-          style={{ width: `${Math.min(100, Math.max(0, stats.attendancePct))}%` }}
-        />
-      </div>
-
-      {/* Recessed Stats Grid */}
-      <div className="grid grid-cols-2 gap-3 mt-3">
-        <div className="neu-inset rounded-2xl p-3">
-          <p className="text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
-            Attended
-          </p>
-          <p className="text-lg font-black text-slate-900 dark:text-white">
-            {stats.attendedCount} <span className="text-xs text-slate-500 font-semibold">/ {stats.totalClasses}</span>
-          </p>
+      {/* Recessed Progress Bar & Stats Grid */}
+      <div onClick={handleCardClick} className="cursor-pointer">
+        <div className="neu-inset h-2 rounded-full overflow-hidden my-3 p-0.5">
+          <div 
+            className={`h-full rounded-full transition-all duration-500 ${
+              isSafe 
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500' 
+                : 'bg-gradient-to-r from-rose-500 to-amber-500'
+            }`}
+            style={{ width: `${Math.min(100, Math.max(0, stats.attendancePct))}%` }}
+          />
         </div>
 
-        <div className="neu-inset rounded-2xl p-3">
-          {isRecoveryMode ? (
-            <>
-              <p className="text-rose-500 dark:text-rose-400 text-[10px] font-black uppercase tracking-wider mb-1">
-                Recover Next
-              </p>
-              <p className="text-lg font-black text-rose-600 dark:text-rose-400 leading-tight">
-                {stats.classesNeededToRecover} <span className="text-xs font-bold">{subject.isLab ? (stats.classesNeededToRecover === 1 ? 'lab' : 'labs') : (stats.classesNeededToRecover === 1 ? 'class' : 'classes')}</span>
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
-                Bunk Buffer
-              </p>
-              <p className={`text-lg font-black ${
-                stats.bunkBudget > 2 
-                  ? 'text-emerald-600 dark:text-emerald-400' 
-                  : stats.bunkBudget > 0 
-                  ? 'text-amber-500 dark:text-amber-400' 
-                  : 'text-slate-500'
-              }`}>
-                {stats.bunkBudget} <span className="text-xs font-bold">{subject.isLab ? (stats.bunkBudget === 1 ? 'lab' : 'labs') : (stats.bunkBudget === 1 ? 'bunk' : 'bunks')}</span>
-              </p>
-            </>
-          )}
+        <div className="grid grid-cols-2 gap-3 mt-3">
+          <div className="neu-inset rounded-2xl p-3">
+            <p className="text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+              Attended
+            </p>
+            <p className="text-lg font-black text-slate-900 dark:text-white tabular-nums">
+              {stats.attendedCount} <span className="text-xs text-slate-500 font-semibold">/ {stats.totalClasses}</span>
+            </p>
+          </div>
+
+          <div className="neu-inset rounded-2xl p-3">
+            {isRecoveryMode ? (
+              <>
+                <p className="text-rose-500 dark:text-rose-400 text-[10px] font-black uppercase tracking-wider mb-1">
+                  Recover Next
+                </p>
+                <p className="text-lg font-black text-rose-600 dark:text-rose-400 leading-tight tabular-nums">
+                  {stats.classesNeededToRecover} <span className="text-xs font-bold">{subject.isLab ? (stats.classesNeededToRecover === 1 ? 'lab' : 'labs') : (stats.classesNeededToRecover === 1 ? 'class' : 'classes')}</span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">
+                  Bunk Buffer
+                </p>
+                <p className={`text-lg font-black tabular-nums ${
+                  stats.bunkBudget > 2 
+                    ? 'text-emerald-600 dark:text-emerald-400' 
+                    : stats.bunkBudget > 0 
+                    ? 'text-amber-500 dark:text-amber-400' 
+                    : 'text-slate-500'
+                }`}>
+                  {stats.bunkBudget} <span className="text-xs font-bold">{subject.isLab ? (stats.bunkBudget === 1 ? 'lab' : 'labs') : (stats.bunkBudget === 1 ? 'bunk' : 'bunks')}</span>
+                </p>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

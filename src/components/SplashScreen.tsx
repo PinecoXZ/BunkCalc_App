@@ -25,13 +25,13 @@ const SplashScreen: React.FC<Props> = ({ onComplete }) => {
   useEffect(() => {
     switch (phase) {
       case 'logo-in':
-        after(500, 'logo-hold');
+        after(300, 'logo-hold');
         break;
       case 'logo-hold':
-        after(800, 'logo-out');
+        after(350, 'logo-out');
         break;
       case 'logo-out':
-        after(400, 'done');
+        after(250, 'done');
         break;
       case 'done':
         onComplete();

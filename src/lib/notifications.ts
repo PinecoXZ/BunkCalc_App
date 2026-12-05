@@ -143,7 +143,7 @@ export const scheduleDailyClassReminders = async (
                 : `${subject.name} starts in ${settings.reminderMinutesBefore} minutes.`,
               id: getReminderId(NOTIF_ID_DAILY_BASE, dayOffset, subject.id, index),
               schedule: { at: triggerDate },
-              extra: { subjectId: subject.id, slot: slot.slot, type: 'pre_class' },
+              extra: { subjectId: subject.id, slot: slot.slot, date: targetDateStr, type: 'pre_class' },
               smallIcon: 'ic_launcher',
               iconColor: '#3B82F6',
             });
@@ -161,7 +161,7 @@ export const scheduleDailyClassReminders = async (
                 : `Did you attend ${subject.name} today? Mark your attendance now!`,
               id: getReminderId(NOTIF_ID_POST_CLASS_BASE, dayOffset, subject.id, index),
               schedule: { at: postClassDate },
-              extra: { subjectId: subject.id, slot: slot.slot, type: 'post_class' },
+              extra: { subjectId: subject.id, slot: slot.slot, date: targetDateStr, type: 'post_class' },
               actionTypeId: 'ATTENDANCE_PROMPT',
               smallIcon: 'ic_launcher',
               iconColor: '#3B82F6',
@@ -173,7 +173,11 @@ export const scheduleDailyClassReminders = async (
   }
 
   if (notifications.length > 0) {
-    await LocalNotifications.schedule({ notifications });
+    try {
+      await LocalNotifications.schedule({ notifications });
+    } catch (err) {
+      console.warn('Failed to schedule daily class reminders:', err);
+    }
   }
 
   // Also schedule morning daily lock screen digest and Sunday risk summary
@@ -186,14 +190,17 @@ export const scheduleDailyClassReminders = async (
  */
 const cancelTodayClassReminders = async (subjectId: string, slotTime?: string) => {
   try {
+    const todayStr = toISODateStr(new Date());
     const pending = await LocalNotifications.getPending();
     const toCancel = pending.notifications
       .filter(n => {
         const isClassReminder = n.id >= NOTIF_ID_DAILY_BASE && n.id < NOTIF_ID_THRESHOLD_BASE;
         const matchesSubject = n.extra?.subjectId === subjectId;
         const matchesSlot = !slotTime || !n.extra?.slot || n.extra.slot === slotTime;
-        const isTodayReminder = (n.id >= NOTIF_ID_DAILY_BASE && n.id < NOTIF_ID_DAILY_BASE + 100000) ||
-                                (n.id >= NOTIF_ID_POST_CLASS_BASE && n.id < NOTIF_ID_POST_CLASS_BASE + 100000);
+        const isTodayReminder = n.extra?.date
+          ? n.extra.date === todayStr
+          : ((n.id >= NOTIF_ID_DAILY_BASE && n.id < NOTIF_ID_DAILY_BASE + 100000) ||
+             (n.id >= NOTIF_ID_POST_CLASS_BASE && n.id < NOTIF_ID_POST_CLASS_BASE + 100000));
         return isClassReminder && matchesSubject && matchesSlot && isTodayReminder;
       })
       .map(n => ({ id: n.id }));
@@ -206,7 +213,6 @@ const cancelTodayClassReminders = async (subjectId: string, slotTime?: string) =
   }
 };
 
-const cancelPostClassReminder = cancelTodayClassReminders;
 
 /**
  * 2 & 3. Threshold and Bunk Budget Warning Alerts
@@ -220,7 +226,7 @@ export const handleAttendanceAlerts = async (
   slotTime?: string
 ) => {
   // If user just marked attendance for today, cancel any pending post-class marking prompt for this subject/slot
-  await cancelPostClassReminder(subject.id, slotTime);
+  await cancelTodayClassReminders(subject.id, slotTime);
 
   if (!settings.notificationsEnabled) return;
 
@@ -234,20 +240,24 @@ export const handleAttendanceAlerts = async (
 
   // Threshold Alert: Just fell below threshold
   if (oldStats.attendancePct >= threshold && newStats.attendancePct < threshold) {
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          title: isMeme ? 'Danger Zone: Attendance Drop 💀' : 'Attendance Shortage Warning',
-          body: isMeme
-            ? `${subject.name} fell below ${Math.round(threshold)}%. The professor is currently drawing a red circle around your roll number 💀`
-            : `Warning: Your attendance in ${subject.name} has fallen below ${Math.round(threshold)}%.`,
-          id: NOTIF_ID_THRESHOLD_BASE + subjectHash,
-          schedule: { at: new Date(Date.now() + 1000) }, // Immediate
-          smallIcon: 'ic_launcher',
-          iconColor: '#3B82F6',
-        }
-      ]
-    });
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            title: isMeme ? 'Danger Zone: Attendance Drop 💀' : 'Attendance Shortage Warning',
+            body: isMeme
+              ? `${subject.name} fell below ${Math.round(threshold)}%. The professor is currently drawing a red circle around your roll number 💀`
+              : `Warning: Your attendance in ${subject.name} has fallen below ${Math.round(threshold)}%.`,
+            id: NOTIF_ID_THRESHOLD_BASE + subjectHash,
+            schedule: { at: new Date(Date.now() + 1000) }, // Immediate
+            smallIcon: 'ic_launcher',
+            iconColor: '#3B82F6',
+          }
+        ]
+      });
+    } catch (err) {
+      console.warn('Failed to schedule threshold alert:', err);
+    }
   }
 
   // Bunk Budget Alert: Bunk budget dropped to 3 or fewer (or negative)
@@ -257,21 +267,29 @@ export const handleAttendanceAlerts = async (
     tomorrow8AM.setDate(tomorrow8AM.getDate() + 1);
     tomorrow8AM.setHours(8, 0, 0, 0);
 
-    await LocalNotifications.cancel({ notifications: [{ id: NOTIF_ID_STATUS_BASE + subjectHash }] });
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          title: isMeme ? 'Bunk Budget Critical 🚨' : 'Low Bunk Budget Warning',
-          body: isMeme
-            ? `${subject.name}: Only ${Math.max(0, newStats.bunkBudget)} bunks left. You are playing Russian roulette with your semester 💀`
-            : `${subject.name}: Only ${Math.max(0, newStats.bunkBudget)} bunks left before falling below threshold.`,
-          id: NOTIF_ID_STATUS_BASE + subjectHash,
-          schedule: { at: tomorrow8AM },
-          smallIcon: 'ic_launcher',
-          iconColor: '#3B82F6',
-        }
-      ]
-    });
+    try {
+      await LocalNotifications.cancel({ notifications: [{ id: NOTIF_ID_STATUS_BASE + subjectHash }] });
+    } catch {
+      // ignore when not pending or unsupported
+    }
+    try {
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            title: isMeme ? 'Bunk Budget Critical 🚨' : 'Low Bunk Budget Warning',
+            body: isMeme
+              ? `${subject.name}: Only ${Math.max(0, newStats.bunkBudget)} bunks left. You are playing Russian roulette with your semester 💀`
+              : `${subject.name}: Only ${Math.max(0, newStats.bunkBudget)} bunks left before falling below threshold.`,
+            id: NOTIF_ID_STATUS_BASE + subjectHash,
+            schedule: { at: tomorrow8AM },
+            smallIcon: 'ic_launcher',
+            iconColor: '#3B82F6',
+          }
+        ]
+      });
+    } catch (err) {
+      console.warn('Failed to schedule bunk budget warning:', err);
+    }
   }
 };
 
@@ -286,7 +304,7 @@ const cancelSundaySummary = async () => {
 /**
  * Sunday 8PM Summary Notification for subjects at risk
  */
-export const scheduleSundaySummary = async (
+const scheduleSundaySummary = async (
   subjects: Subject[],
   records: AttendanceRecord[],
   settings: AppSettings
@@ -325,20 +343,24 @@ export const scheduleSundaySummary = async (
 
   await cancelSundaySummary();
 
-  await LocalNotifications.schedule({
-    notifications: [
-      {
-        title: isMeme ? 'Sunday Reality Check 💀' : 'Weekly Attendance Summary',
-        body: isMeme
-          ? `${atRiskSubjects.length} subject(s) on life support. Plan your week before the professor plans your detention 💀`
-          : `${atRiskSubjects.length} subject(s) are low on bunk budget. Review your schedule for the week.`,
-        id: NOTIF_ID_SUNDAY_SUMMARY,
-        schedule: { at: nextSunday },
-        smallIcon: 'ic_launcher',
-        iconColor: '#3B82F6',
-      }
-    ]
-  });
+  try {
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          title: isMeme ? 'Sunday Reality Check 💀' : 'Weekly Attendance Summary',
+          body: isMeme
+            ? `${atRiskSubjects.length} subject(s) on life support. Plan your week before the professor plans your detention 💀`
+            : `${atRiskSubjects.length} subject(s) are low on bunk budget. Review your schedule for the week.`,
+          id: NOTIF_ID_SUNDAY_SUMMARY,
+          schedule: { at: nextSunday },
+          smallIcon: 'ic_launcher',
+          iconColor: '#3B82F6',
+        }
+      ]
+    });
+  } catch (err) {
+    console.warn('Failed to schedule Sunday summary:', err);
+  }
 };
 
 /**
@@ -379,6 +401,8 @@ export const scheduleDailyScheduleDigest = async (
     totalSafeBunks += Math.max(0, stats.bunkBudget);
   });
 
+  const thresholdPct = Math.round(settings.globalThreshold * 100);
+
   // Schedule for each of the next 7 days
   const digestNotifs: LocalNotificationSchema[] = [];
   for (let offset = 0; offset < 7; offset++) {
@@ -405,7 +429,7 @@ export const scheduleDailyScheduleDigest = async (
           ? `Today's Roll Call: ${classesToday.length} Classes ☕`
           : `Today's Schedule: ${classesToday.length} Classes`,
         body: isMeme
-          ? `${classesToday.map(c => c.name).join(', ')} • ${totalSafeBunks} safe bunks left. Stay awake today or say goodbye to your 75% ☕`
+          ? `${classesToday.map(c => c.name).join(', ')} • ${totalSafeBunks} safe bunks left. Stay awake today or say goodbye to your ${thresholdPct}% ☕`
           : `${classesToday.map(c => c.name).join(', ')} • ${totalSafeBunks} safe bunks remaining.`,
         id: NOTIF_ID_DAILY_DIGEST + offset,
         schedule: { at: notifDate },
@@ -416,7 +440,11 @@ export const scheduleDailyScheduleDigest = async (
   }
 
   if (digestNotifs.length > 0) {
-    await LocalNotifications.schedule({ notifications: digestNotifs });
+    try {
+      await LocalNotifications.schedule({ notifications: digestNotifs });
+    } catch (err) {
+      console.warn('Failed to schedule daily schedule digest:', err);
+    }
   }
 };
 
@@ -437,13 +465,17 @@ export const cancelAllNotifications = async () => {
 // Cancel all notifications for a specific subject
 export const cancelSubjectNotifications = async (subjectId: string) => {
   const hash = getSubjectHash(subjectId);
-  await LocalNotifications.cancel({ 
-    notifications: [
-      { id: NOTIF_ID_THRESHOLD_BASE + hash },
-      { id: NOTIF_ID_STATUS_BASE + hash }
-    ] 
-  });
-  await cancelPostClassReminder(subjectId);
+  try {
+    await LocalNotifications.cancel({ 
+      notifications: [
+        { id: NOTIF_ID_THRESHOLD_BASE + hash },
+        { id: NOTIF_ID_STATUS_BASE + hash }
+      ] 
+    });
+  } catch (err) {
+    console.warn('Failed to cancel subject notifications:', err);
+  }
+  await cancelTodayClassReminders(subjectId);
 };
 
 const NOTIF_ID_APP_UPDATE = 7000000;

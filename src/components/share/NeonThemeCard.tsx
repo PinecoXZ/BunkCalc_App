@@ -5,6 +5,7 @@ export const NeonThemeCard: React.FC<ThemeCardProps> = ({
   overallPct,
   isSafe,
   totalSafeBunks,
+  globalThreshold = 0.75,
   subjectWithStats,
 }) => {
   return (
@@ -157,9 +158,9 @@ export const NeonThemeCard: React.FC<ThemeCardProps> = ({
                   fontWeight: 900,
                   padding: '2px 8px',
                   borderRadius: '6px',
-                  backgroundColor: stats.attendancePct >= (s.threshold ?? 0.75) * 100 ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
-                  color: stats.attendancePct >= (s.threshold ?? 0.75) * 100 ? '#4ade80' : '#f87171',
-                  border: stats.attendancePct >= (s.threshold ?? 0.75) * 100 ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)',
+                  backgroundColor: stats.attendancePct >= (s.threshold ?? globalThreshold) * 100 ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
+                  color: stats.attendancePct >= (s.threshold ?? globalThreshold) * 100 ? '#4ade80' : '#f87171',
+                  border: stats.attendancePct >= (s.threshold ?? globalThreshold) * 100 ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)',
                 }}>
                   {stats.attendancePct.toFixed(0)}%
                 </span>

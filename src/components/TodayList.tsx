@@ -11,6 +11,7 @@ import CelebrationOverlay from './CelebrationOverlay';
 import { useSwipeGesture } from '../lib/useSwipeGesture';
 
 import { calculateSubjectStats } from '../lib/calculations';
+import { collapseConsecutiveLabSlots, formatSlotRange } from '../lib/scheduleUtils';
 import { getFromStorage, saveToStorage } from '../lib/storage';
 import { useCurrentDate } from '../lib/useCurrentDate';
 import { registerBackHandler } from '../lib/backHandler';
@@ -28,7 +29,7 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
   const setSettings = useSettings((state) => state.setSettings);
 
   // Toast & Celebration state
-  const [toast, setToast] = useState<{ subjectName: string; status: AttendanceStatus } | null>(null);
+  const [toast, setToast] = useState<{ id: number; subjectName: string; status: AttendanceStatus } | null>(null);
   const [celebration, setCelebration] = useState<{ type: 'present' | 'absent'; id: number } | null>(null);
 
   // Modal Dialog state for validation/errors
@@ -86,7 +87,11 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
   const todaySlotEntries = React.useMemo(() => {
     const entries: Array<{ key: string; subject: Subject; slotInfo: Subject['schedule'][number]; slotIdx: number }> = [];
     subjects.forEach((subject) => {
-      const matchingSlots = subject.schedule.filter((slot) => Number(slot.day) === today);
+      const { schedule: cleanSchedule } = collapseConsecutiveLabSlots(
+        subject.schedule || [],
+        subject.isLab
+      );
+      const matchingSlots = cleanSchedule.filter((slot) => Number(slot.day) === today);
       matchingSlots.forEach((slotInfo, slotIdx) => {
         entries.push({
           key: `${subject.id}_${slotInfo.slot}_${slotIdx}`,
@@ -102,10 +107,18 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
   const todayRecords = records.filter((r) => r.date === dateStr);
 
   const handleClearTodayRecords = async () => {
-    if (todayRecords.length > 0) {
+    const count = todayRecords.length;
+    if (count > 0) {
       await unmarkMultipleAttendance(todayRecords.map(r => r.id));
     }
-    setToast({ subjectName: "Today's holiday records", status: 'cancelled' });
+    setModal({
+      isOpen: true,
+      title: 'Holiday Records Cleared',
+      message: `Cleared ${count} attendance record(s) marked on today's holiday.`,
+      type: 'success',
+      confirmText: 'Done',
+      onConfirm: () => setModal(null),
+    });
   };
 
   const handleMarkRef = useRef<((subjectId: string, status: AttendanceStatus, slot: string, bypassTimeCheck?: boolean) => Promise<void>) | null>(null);
@@ -151,7 +164,7 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
     resetSwipe(slotTime ? `${subjectId}_${slotTime}` : subjectId);
 
     // Show undo toast & visual celebration feedback
-    setToast({ subjectName, status });
+    setToast({ id: Date.now(), subjectName, status });
     if (status === 'present' || status === 'absent') {
       setCelebration({ type: status, id: Date.now() });
     }
@@ -245,7 +258,7 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
     await markMultipleAttendance(newEntries);
 
     setCelebration({ type: 'present', id: Date.now() });
-    setToast({ subjectName: `All ${unmarked.length} Classes`, status: 'present' });
+    setToast({ id: Date.now(), subjectName: `All ${unmarked.length} Classes`, status: 'present' });
   };
 
   const handleUndo = useCallback(async () => {
@@ -322,6 +335,7 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
 
   if (todayHoliday && !showOverriddenSchedule) {
     return (
+      <>
       <div className="bg-amber-500/10 dark:bg-amber-950/20 border border-amber-500/30 rounded-2xl p-6 text-center space-y-4 shadow-sm animate-in fade-in duration-200">
         <div className="bg-amber-500/20 w-12 h-12 rounded-full flex items-center justify-center mx-auto text-amber-500">
           <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -376,6 +390,18 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
           </div>
         )}
       </div>
+      {modal && (
+        <AppModal
+          isOpen={modal.isOpen}
+          title={modal.title}
+          message={modal.message}
+          type={modal.type}
+          confirmText={modal.confirmText}
+          onConfirm={modal.onConfirm}
+          onCancel={modal.onCancel}
+        />
+      )}
+      </>
     );
   }
 
@@ -585,11 +611,11 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
                     </span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
-                    <span className="neu-flat-sm text-blue-600 dark:text-blue-400 text-[10px] font-black uppercase px-2 py-0.5 rounded-md">
-                      {slotTime}
+                    <span className="neu-flat-sm text-blue-600 dark:text-blue-400 text-[10px] font-black uppercase px-2 py-0.5 rounded-md tabular-nums">
+                      {subject.isLab ? formatSlotRange(slotTime, true) : slotTime}
                     </span>
                     <span className="text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-widest">
-                      {subject.isLab ? 'Lab' : 'Theory'}
+                      {subject.isLab ? 'Lab (2 hrs)' : 'Theory'}
                     </span>
                     {(slotInfo?.room || subject.room) && (
                       <span className="neu-flat-sm text-slate-600 dark:text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-md">
@@ -737,6 +763,7 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
       {/* Undo Toast */}
       {toast && (
         <UndoToast
+          key={toast.id}
           subjectName={toast.subjectName}
           status={toast.status}
           onUndo={handleUndo}

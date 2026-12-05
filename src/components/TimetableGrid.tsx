@@ -5,6 +5,7 @@ import { useSettings } from '../store/useSettings';
 import { calculateSubjectStats } from '../lib/calculations';
 import { useCurrentDate } from '../lib/useCurrentDate';
 import { registerBackHandler } from '../lib/backHandler';
+import { collapseConsecutiveLabSlots, formatSlotRange } from '../lib/scheduleUtils';
 import type { Subject, ScheduleSlot } from '../lib/types';
 
 const BLOCK_COLORS = [
@@ -92,7 +93,8 @@ export const TimetableGrid: React.FC = () => {
     days.forEach((d) => map.set(d.dayIndex, []));
 
     subjects.forEach((subj) => {
-      (subj.schedule || []).forEach((sc) => {
+      const { schedule: cleanSchedule } = collapseConsecutiveLabSlots(subj.schedule || [], subj.isLab);
+      cleanSchedule.forEach((sc) => {
         const list = map.get(Number(sc.day));
         if (list) {
           list.push({
@@ -191,8 +193,8 @@ export const TimetableGrid: React.FC = () => {
                           <p className="font-bold text-xs truncate leading-tight">
                             {block.subject.name}
                           </p>
-                          <p className="text-[10px] text-white/80 mt-1 leading-tight font-mono font-medium">
-                            {block.slot.slot}
+                          <p className="text-[10px] text-white/80 mt-1 leading-tight font-mono font-medium tabular-nums">
+                            {block.subject.isLab ? formatSlotRange(block.slot.slot, true) : block.slot.slot}
                           </p>
                           {room && (
                             <p className="text-[9px] text-white/90 truncate mt-0.5 font-bold">
@@ -237,8 +239,8 @@ export const TimetableGrid: React.FC = () => {
           >
             <div className="flex justify-between items-start">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 block">
-                  {inspectedClass.dayLabel} • {inspectedClass.slot.slot}
+                <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 block tabular-nums">
+                  {inspectedClass.dayLabel} • {inspectedClass.subject.isLab ? formatSlotRange(inspectedClass.slot.slot, true) : inspectedClass.slot.slot}
                 </span>
                 <h3 className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
                   {inspectedClass.subject.name}

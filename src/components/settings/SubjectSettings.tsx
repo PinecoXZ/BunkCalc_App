@@ -1,16 +1,21 @@
 import React from 'react';
+import { DocumentUpload, Qr, Trash } from 'reicon-react';
 import type { Subject } from '../../lib/types';
 import SubHeader from './SubHeader';
 
 interface SubjectSettingsProps {
   subjects: Subject[];
   onDeleteSubject: (id: string, name: string) => void;
+  onOpenTimetableImport?: () => void;
+  onOpenShareSection?: () => void;
   onBack: () => void;
 }
 
 export const SubjectSettings: React.FC<SubjectSettingsProps> = ({
   subjects,
   onDeleteSubject,
+  onOpenTimetableImport,
+  onOpenShareSection,
   onBack,
 }) => {
   return (
@@ -20,6 +25,56 @@ export const SubjectSettings: React.FC<SubjectSettingsProps> = ({
         subtitle={`${subjects.length} course(s) currently enrolled`}
         onBack={onBack}
       />
+
+      {onOpenTimetableImport && (
+        <button
+          type="button"
+          onClick={onOpenTimetableImport}
+          className="w-full neu-card rounded-3xl p-4.5 flex items-center justify-between gap-3 text-left border border-blue-500/20 active:scale-[0.98] transition-transform cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl neu-inset flex items-center justify-center text-blue-500 shrink-0">
+              <DocumentUpload size={20} weight="Outline" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-black text-slate-900 dark:text-white truncate">
+                Import Timetable (Photo / PDF)
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                Auto-capture subjects &amp; weekly schedule slots
+              </p>
+            </div>
+          </div>
+          <span className="neu-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 shrink-0">
+            Upload
+          </span>
+        </button>
+      )}
+
+      {onOpenShareSection && subjects.length > 0 && (
+        <button
+          type="button"
+          onClick={onOpenShareSection}
+          className="w-full neu-card rounded-3xl p-4.5 flex items-center justify-between gap-3 text-left border border-purple-500/20 active:scale-[0.98] transition-transform cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl neu-inset flex items-center justify-center text-purple-500 shrink-0">
+              <Qr size={20} weight="Outline" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-black text-slate-900 dark:text-white truncate">
+                Share Section Timetable
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                QR code, link &amp; .bunkcalc file for classmates
+              </p>
+            </div>
+          </div>
+          <span className="neu-btn px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 shrink-0">
+            Share QR
+          </span>
+        </button>
+      )}
 
       <div className="space-y-3">
         {subjects.length === 0 ? (
@@ -50,9 +105,7 @@ export const SubjectSettings: React.FC<SubjectSettingsProps> = ({
                 className="neu-btn text-rose-500 p-2.5 rounded-xl"
                 aria-label={`Delete ${subject.name}`}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
+                <Trash size={20} weight="Outline" />
               </button>
             </div>
           ))

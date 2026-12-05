@@ -1,12 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { mergeSubjectLists } from '../lib/importActions';
+import { DocumentUpload } from 'reicon-react';
 import { useSubjects } from '../store/useSubjects';
 import { useSettings } from '../store/useSettings';
 import { v4 as uuidv4 } from 'uuid';
 import type { Subject } from '../lib/types';
-import { sanitizeName, validateSubjectName } from '../lib/validation';
+import { TIME_REGEX, sanitizeName, validateSubjectName } from '../lib/validation';
 import { AppModal } from '../components/AppModal';
 import ArchivedSemestersSection from '../components/ArchivedSemestersSection';
+import SkeletonLoader from '../components/SkeletonLoader';
 import { registerBackHandler } from '../lib/backHandler';
+
+const TimetableImportModal = lazy(() => import('../components/TimetableImportModal'));
 
 const Setup: React.FC = () => {
   const { addMultipleSubjects } = useSubjects();
@@ -14,6 +19,7 @@ const Setup: React.FC = () => {
   
   const [step, setStep] = useState(1);
   const [tempSubjects, setTempSubjects] = useState<Subject[]>([]);
+  const [showImportModal, setShowImportModal] = useState(false);
   
   // Current subject being added
   const [name, setName] = useState('');
@@ -22,8 +28,8 @@ const Setup: React.FC = () => {
   const [useCustomTime, setUseCustomTime] = useState(false);
   const [globalSlot, setGlobalTime] = useState('09:00');
   const [scheduleMap, setScheduleMap] = useState<Record<number, string>>({});
-  const [attendedSoFar, setAttendedSoFar] = useState<number>(0);
-  const [missedSoFar, setMissedSoFar] = useState<number>(0);
+  const [attendedInput, setAttendedInput] = useState<string>('0');
+  const [missedInput, setMissedInput] = useState<string>('0');
 
   const [subjectThreshold, setSubjectThreshold] = useState<number>(settings.globalThreshold);
   const [room, setRoom] = useState('');
@@ -44,7 +50,7 @@ const Setup: React.FC = () => {
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   useEffect(() => {
-    if (!modal && step === 1) return;
+    if (showImportModal || (!modal && step === 1)) return;
     return registerBackHandler(() => {
       if (modal) {
         setModal(null);
@@ -56,7 +62,7 @@ const Setup: React.FC = () => {
       }
       return false;
     });
-  }, [modal, step]);
+  }, [showImportModal, modal, step]);
 
   const handleAddSubject = () => {
     const days = Object.keys(scheduleMap).map(Number);
@@ -73,7 +79,33 @@ const Setup: React.FC = () => {
       });
       return;
     }
-    if (days.length === 0) return;
+    if (days.length === 0) {
+      setModal({
+        isOpen: true,
+        title: "Schedule Required",
+        message: "Please select at least one class schedule day.",
+        type: "error",
+        confirmText: "OK",
+        onConfirm: () => setModal(null),
+      });
+      return;
+    }
+
+    const hasInvalidSlot = days.some((day) => {
+      const slot = (useCustomTime ? scheduleMap[day] : globalSlot) || '';
+      return !TIME_REGEX.test(slot);
+    });
+    if (hasInvalidSlot) {
+      setModal({
+        isOpen: true,
+        title: "Invalid Class Time",
+        message: "Please enter valid class times in HH:MM format.",
+        type: "error",
+        confirmText: "OK",
+        onConfirm: () => setModal(null),
+      });
+      return;
+    }
     
     const sanitizedRoom = sanitizeName(room) || undefined;
     const sanitizedFaculty = sanitizeName(faculty) || undefined;
@@ -92,8 +124,8 @@ const Setup: React.FC = () => {
         room: sanitizedRoom,
         faculty: sanitizedFaculty,
       })),
-      attendedSoFar: Math.max(0, attendedSoFar),
-      missedSoFar: Math.max(0, missedSoFar),
+      attendedSoFar: Math.max(0, parseInt(attendedInput, 10) || 0),
+      missedSoFar: Math.max(0, parseInt(missedInput, 10) || 0),
     };
     
     setTempSubjects([...tempSubjects, newSub]);
@@ -108,8 +140,8 @@ const Setup: React.FC = () => {
     setUseCustomTime(false);
     setGlobalTime('09:00');
     setScheduleMap({});
-    setAttendedSoFar(0);
-    setMissedSoFar(0);
+    setAttendedInput('0');
+    setMissedInput('0');
   };
 
   const toggleDay = (idx: number) => {
@@ -131,7 +163,7 @@ const Setup: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--neu-bg)] text-slate-900 dark:text-white p-6 pb-12 flex flex-col transition-colors duration-300">
+    <div className="min-h-dvh bg-[var(--neu-bg)] text-slate-900 dark:text-white p-6 pb-10 flex flex-col transition-colors duration-300">
       <header className="mb-8">
         <h1 className="text-3xl font-black text-blue-600 dark:text-blue-500 italic tracking-tight">BunkCalc</h1>
         <p className="text-slate-500 dark:text-slate-400 text-xs font-bold tracking-wider uppercase mt-0.5">Semester Setup</p>
@@ -168,7 +200,7 @@ const Setup: React.FC = () => {
                 id="setup-semester-end"
                 type="date" 
                 value={(settings.semesterEndDate || '').split('T')[0]}
-                onChange={(e) => e.target.value && setSettings({ ...settings, semesterEndDate: e.target.value })}
+                onChange={(e) => setSettings({ ...settings, semesterEndDate: e.target.value })}
                 className="w-full neu-input rounded-2xl p-4 outline-none text-slate-900 dark:text-white font-bold"
               />
             </div>
@@ -226,7 +258,7 @@ const Setup: React.FC = () => {
       )}
 
       {step === 2 && (
-        <div className="flex-1 animate-in fade-in slide-in-from-right duration-300 max-h-[80vh] overflow-y-auto pr-1">
+        <div className="flex-1 flex flex-col animate-in fade-in slide-in-from-right duration-300">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-xl font-black tracking-tight">Add Subjects</h2>
             <button 
@@ -237,6 +269,27 @@ const Setup: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M15 19l-7-7 7-7" />
               </svg>
               Back
+            </button>
+          </div>
+
+          <div className="neu-card rounded-3xl p-4.5 mb-5 flex items-center justify-between gap-3.5 border border-blue-500/20">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-2xl neu-inset flex items-center justify-center text-blue-500 shrink-0">
+                <DocumentUpload size={22} weight="Outline" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-black tracking-tight truncate">Scan Timetable</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-snug">
+                  Auto-capture all subjects &amp; slots instead of manual typing
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="neu-btn-primary px-3.5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider shrink-0 active:scale-[0.98] cursor-pointer"
+            >
+              Scan / Upload
             </button>
           </div>
           
@@ -399,9 +452,10 @@ const Setup: React.FC = () => {
                       id="setup-attended"
                       type="number" 
                       min={0}
-                      value={attendedSoFar}
-                      onChange={(e) => setAttendedSoFar(Math.max(0, parseInt(e.target.value) || 0))}
-                      className="w-full neu-input p-2.5 rounded-xl text-sm outline-none font-bold text-slate-900 dark:text-white"
+                      value={attendedInput}
+                      onChange={(e) => setAttendedInput(e.target.value.replace(/[^\d]/g, ''))}
+                      onBlur={() => setAttendedInput(String(Math.max(0, parseInt(attendedInput, 10) || 0)))}
+                      className="w-full neu-input p-2.5 rounded-xl text-sm outline-none font-bold text-slate-900 dark:text-white tabular-nums"
                     />
                   </div>
                   <div className="flex-1">
@@ -410,9 +464,10 @@ const Setup: React.FC = () => {
                       id="setup-missed"
                       type="number" 
                       min={0}
-                      value={missedSoFar}
-                      onChange={(e) => setMissedSoFar(Math.max(0, parseInt(e.target.value) || 0))}
-                      className="w-full neu-input p-2.5 rounded-xl text-sm outline-none font-bold text-slate-900 dark:text-white"
+                      value={missedInput}
+                      onChange={(e) => setMissedInput(e.target.value.replace(/[^\d]/g, ''))}
+                      onBlur={() => setMissedInput(String(Math.max(0, parseInt(missedInput, 10) || 0)))}
+                      className="w-full neu-input p-2.5 rounded-xl text-sm outline-none font-bold text-slate-900 dark:text-white tabular-nums"
                     />
                   </div>
                 </div>
@@ -470,6 +525,21 @@ const Setup: React.FC = () => {
           onConfirm={modal.onConfirm}
           onCancel={modal.onCancel}
         />
+      )}
+
+      {showImportModal && (
+        <Suspense fallback={<SkeletonLoader height="h-64" />}>
+          <TimetableImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            existingSubjects={tempSubjects}
+            existingRecordsCount={0}
+            defaultThreshold={settings.globalThreshold}
+            onConfirmImport={(imported) => {
+              setTempSubjects((prev) => mergeSubjectLists(prev, imported).subjects);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

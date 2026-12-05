@@ -32,9 +32,15 @@ const generateTimetableICS = (
 ): string => {
   const now = new Date();
   const dtStamp = formatICSDate(now);
-  const untilDateStr = settings.semesterEndDate 
-    ? `${settings.semesterEndDate.replace(/-/g, '')}T235959Z`
-    : `${now.getFullYear()}1231T235959Z`;
+  let untilDate: Date;
+  const cleanEnd = (settings.semesterEndDate || '').split('T')[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleanEnd)) {
+    const [uy, um, ud] = cleanEnd.split('-').map(Number);
+    untilDate = new Date(uy, um - 1, ud, 23, 59, 59);
+  } else {
+    untilDate = new Date(now.getFullYear(), 11, 31, 23, 59, 59);
+  }
+  const untilDateStr = formatICSDate(untilDate);
 
   const lines: string[] = [
     'BEGIN:VCALENDAR',

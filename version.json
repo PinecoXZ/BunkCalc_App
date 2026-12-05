@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "2.2.7",
+  "versionCode": 15,
+  "versionName": "2.3.0",
   "apkUrl": "https://bunk-calc-web.vercel.app/bunkcalc.apk",
-  "changelog": "v2.2.7: End-of-semester summary & new semester wizard, archived semester subject breakdowns in setup, multi-slot scheduling, PBKDF2 PIN hardening, and PDF report exports."
+  "changelog": "v2.3.0: Section QR & .bunkcalc timetable sharing with camera QR scanner, native Android home screen widgets, AI/PDF academic calendar holiday scanner, and 2-hour lab session consolidation."
 }

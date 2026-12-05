@@ -1,14 +1,15 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, Suspense, lazy } from 'react';
 import { useSubjects } from '../store/useSubjects';
 import { useAttendance } from '../store/useAttendance';
 import { useSettings } from '../store/useSettings';
 import { calculateSubjectStats, calculateAttendanceStreak, parseLocalDate } from '../lib/calculations';
-import ShareModal from '../components/ShareModal';
 import EmptyState from '../components/EmptyState';
 import WeeklyChart from '../components/WeeklyChart';
 import WhatIfSimulator from '../components/WhatIfSimulator';
 import DayOfWeekHeatmap from '../components/DayOfWeekHeatmap';
 import { registerBackHandler } from '../lib/backHandler';
+
+const ShareModal = lazy(() => import('../components/ShareModal'));
 
 interface Props {
   onOpenHistory: () => void;
@@ -203,7 +204,7 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
       </section>
 
       {/* Weekday Analytics Heatmap */}
-      <DayOfWeekHeatmap records={records} />
+      <DayOfWeekHeatmap records={records} subjects={subjects} threshold={settings.globalThreshold} />
 
       <WhatIfSimulator />
 
@@ -221,7 +222,9 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
                 <div>
                   <span className="font-extrabold text-sm text-slate-900 dark:text-white block">{s.name}</span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
-                    Budget: {stats.bunkBudget >= 0 ? `${stats.bunkBudget} bunks left` : `Need ${stats.classesNeededToRecover} classes`}
+                    Budget: {stats.bunkBudget >= 0
+                      ? `${stats.bunkBudget} ${s.isLab ? (stats.bunkBudget === 1 ? 'lab left' : 'labs left') : (stats.bunkBudget === 1 ? 'bunk left' : 'bunks left')}`
+                      : `Need ${stats.classesNeededToRecover} ${s.isLab ? (stats.classesNeededToRecover === 1 ? 'lab' : 'labs') : (stats.classesNeededToRecover === 1 ? 'class' : 'classes')}`}
                   </span>
                 </div>
                 <div className={`neu-flat-sm text-xs font-black px-3.5 py-1.5 rounded-xl ${
@@ -236,12 +239,16 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
       </section>
 
       {/* Interactive Share Modal */}
-      <ShareModal
-        isOpen={showShareModal}
-        onClose={() => setShowShareModal(false)}
-        subjects={subjects}
-        records={records}
-      />
+      {showShareModal && (
+        <Suspense fallback={null}>
+          <ShareModal
+            isOpen={showShareModal}
+            onClose={() => setShowShareModal(false)}
+            subjects={subjects}
+            records={records}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

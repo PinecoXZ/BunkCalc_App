@@ -1,4 +1,4 @@
-export interface PdfReportRow {
+interface PdfReportRow {
   subjectName: string;
   attended: number;
   total: number;
@@ -6,7 +6,7 @@ export interface PdfReportRow {
   budgetLabel: string;
 }
 
-export interface PdfReportInput {
+interface PdfReportInput {
   title: string;
   subtitle: string;
   summaryLine: string;

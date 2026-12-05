@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Upload, X } from 'reicon-react';
 import type { Subject, AttendanceRecord, ShareCardTheme } from '../lib/types';
 import ShareCard from './ShareCard';
 import { shareAttendanceCard } from '../lib/shareCard';
@@ -22,13 +23,30 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, subjects, records
   const [selectedTheme, setSelectedTheme] = useState<ShareCardTheme>('meme');
   const [isExporting, setIsExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const exportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isExporting) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isExporting, onClose]);
 
   if (!isOpen) return null;
 
   const handleShare = async () => {
     setIsExporting(true);
     setErrorMessage(null);
-    setTimeout(async () => {
+    if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
+    exportTimerRef.current = setTimeout(async () => {
       try {
         const res = await shareAttendanceCard();
         if (!res.success) {
@@ -72,9 +90,7 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, subjects, records
             aria-label="Close modal"
             className="neu-btn p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <X size={20} weight="Outline" />
           </button>
         </div>
 
@@ -128,9 +144,7 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, subjects, records
             {isExporting ? (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
             ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-              </svg>
+              <Upload size={16} weight="Outline" />
             )}
             {isExporting ? 'Generating...' : 'Export & Share'}
           </button>

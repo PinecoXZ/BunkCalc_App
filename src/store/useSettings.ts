@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AppSettings, ArchivedSemester, Holiday } from '../lib/types';
 import { saveToStorage, getFromStorage } from '../lib/storage';
+import { deduplicateHolidays } from '../lib/importActions';
 import { hashPin, isHashedPin } from '../lib/pinUtils';
 import { syncNotificationsAndWidgets } from './syncHelpers';
 import { useSubjects } from './useSubjects';
@@ -14,6 +15,10 @@ interface SettingsState {
   setSettings: (settings: AppSettings) => Promise<void>;
   addHoliday: (holiday: Holiday) => Promise<void>;
   addMultipleHolidays: (holidays: Holiday[]) => Promise<void>;
+  applyCalendarImport: (
+    holidays: Holiday[],
+    semesterEndDate?: string
+  ) => Promise<{ addedCount: number; updatedEndDate: boolean }>;
   updateHoliday: (holiday: Holiday) => Promise<void>;
   deleteHoliday: (id: string) => Promise<void>;
   loadSettings: () => Promise<void>;
@@ -42,117 +47,129 @@ const defaultSettings: AppSettings = {
   holidays: [],
 };
 
+async function persistAndSyncSettings(
+  updatedSettings: AppSettings,
+  previousSettings: AppSettings,
+  errorMessage: string,
+  set: (partial: Partial<SettingsState>) => void,
+  options?: { syncTheme?: boolean }
+): Promise<boolean> {
+  set({ settings: updatedSettings, storageError: null });
+  try {
+    await saveToStorage('app_settings', updatedSettings);
+  } catch (err) {
+    console.error('Failed to persist app_settings:', err);
+    set({ settings: previousSettings, storageError: errorMessage });
+    return false;
+  }
+
+  if (options?.syncTheme) {
+    applyTheme(updatedSettings.theme, updatedSettings.themeAccent);
+  }
+
+  try {
+    await syncNotificationsAndWidgets(
+      useSubjects.getState().subjects,
+      updatedSettings,
+      useAttendance.getState().records
+    );
+  } catch (err) {
+    console.warn('Failed to sync reminders on settings change:', err);
+  }
+  return true;
+}
+
 export const useSettings = create<SettingsState>((set, get) => ({
   settings: defaultSettings,
   archivedSemesters: [],
   storageError: null,
   clearStorageError: () => set({ storageError: null }),
   setSettings: async (settings) => {
-    const previous = get().settings;
-    set({ settings, storageError: null });
-    try {
-      await saveToStorage('app_settings', settings);
-    } catch (err) {
-      console.error('Failed to persist app_settings:', err);
-      set({ settings: previous, storageError: 'Failed to save settings to device storage.' });
-      return;
-    }
-    applyTheme(settings.theme, settings.themeAccent);
-
-    try {
-      await syncNotificationsAndWidgets(useSubjects.getState().subjects, settings, useAttendance.getState().records);
-    } catch (err) {
-      console.warn('Failed to sync reminders on settings change:', err);
-    }
+    await persistAndSyncSettings(
+      settings,
+      get().settings,
+      'Failed to save settings to device storage.',
+      set,
+      { syncTheme: true }
+    );
   },
   addHoliday: async (holiday) => {
     const currentSettings = get().settings;
-    const currentHolidays = currentSettings.holidays || [];
     const updatedSettings: AppSettings = {
       ...currentSettings,
-      holidays: [...currentHolidays, holiday],
+      holidays: [...(currentSettings.holidays || []), holiday],
     };
-    set({ settings: updatedSettings, storageError: null });
-    try {
-      await saveToStorage('app_settings', updatedSettings);
-    } catch (err) {
-      console.error('Failed to persist app_settings:', err);
-      set({ settings: currentSettings, storageError: 'Failed to save holiday to device storage.' });
-      return;
-    }
-
-    try {
-      await syncNotificationsAndWidgets(useSubjects.getState().subjects, updatedSettings, useAttendance.getState().records);
-    } catch (err) {
-      console.warn('Failed to sync reminders on holiday add:', err);
-    }
+    await persistAndSyncSettings(
+      updatedSettings,
+      currentSettings,
+      'Failed to save holiday to device storage.',
+      set
+    );
   },
   addMultipleHolidays: async (holidaysToAdd) => {
     if (holidaysToAdd.length === 0) return;
     const currentSettings = get().settings;
-    const currentHolidays = currentSettings.holidays || [];
     const updatedSettings: AppSettings = {
       ...currentSettings,
-      holidays: [...currentHolidays, ...holidaysToAdd],
+      holidays: [...(currentSettings.holidays || []), ...holidaysToAdd],
     };
-    set({ settings: updatedSettings, storageError: null });
-    try {
-      await saveToStorage('app_settings', updatedSettings);
-    } catch (err) {
-      console.error('Failed to persist app_settings:', err);
-      set({ settings: currentSettings, storageError: 'Failed to save holidays to device storage.' });
-      return;
+    await persistAndSyncSettings(
+      updatedSettings,
+      currentSettings,
+      'Failed to save holidays to device storage.',
+      set
+    );
+  },
+  applyCalendarImport: async (holidaysToAdd, semesterEndDate) => {
+    const currentSettings = get().settings;
+    const unique = deduplicateHolidays(holidaysToAdd, currentSettings.holidays || []);
+    const updatedEndDate = Boolean(
+      semesterEndDate && semesterEndDate !== currentSettings.semesterEndDate
+    );
+    if (unique.length === 0 && !updatedEndDate) {
+      return { addedCount: 0, updatedEndDate: false };
     }
 
-    try {
-      await syncNotificationsAndWidgets(useSubjects.getState().subjects, updatedSettings, useAttendance.getState().records);
-    } catch (err) {
-      console.warn('Failed to sync reminders on bulk holiday add:', err);
-    }
+    const updatedSettings: AppSettings = {
+      ...currentSettings,
+      holidays: [...(currentSettings.holidays || []), ...unique],
+      ...(semesterEndDate ? { semesterEndDate } : {}),
+    };
+    await persistAndSyncSettings(
+      updatedSettings,
+      currentSettings,
+      'Failed to save imported calendar data to device storage.',
+      set
+    );
+    return { addedCount: unique.length, updatedEndDate };
   },
   updateHoliday: async (holiday) => {
     const currentSettings = get().settings;
-    const currentHolidays = currentSettings.holidays || [];
     const updatedSettings: AppSettings = {
       ...currentSettings,
-      holidays: currentHolidays.map((h) => (h.id === holiday.id ? holiday : h)),
+      holidays: (currentSettings.holidays || []).map((h) =>
+        h.id === holiday.id ? holiday : h
+      ),
     };
-    set({ settings: updatedSettings, storageError: null });
-    try {
-      await saveToStorage('app_settings', updatedSettings);
-    } catch (err) {
-      console.error('Failed to persist app_settings:', err);
-      set({ settings: currentSettings, storageError: 'Failed to update holiday in device storage.' });
-      return;
-    }
-
-    try {
-      await syncNotificationsAndWidgets(useSubjects.getState().subjects, updatedSettings, useAttendance.getState().records);
-    } catch (err) {
-      console.warn('Failed to sync reminders on holiday update:', err);
-    }
+    await persistAndSyncSettings(
+      updatedSettings,
+      currentSettings,
+      'Failed to update holiday in device storage.',
+      set
+    );
   },
   deleteHoliday: async (id) => {
     const currentSettings = get().settings;
-    const currentHolidays = currentSettings.holidays || [];
     const updatedSettings: AppSettings = {
       ...currentSettings,
-      holidays: currentHolidays.filter((h) => h.id !== id),
+      holidays: (currentSettings.holidays || []).filter((h) => h.id !== id),
     };
-    set({ settings: updatedSettings, storageError: null });
-    try {
-      await saveToStorage('app_settings', updatedSettings);
-    } catch (err) {
-      console.error('Failed to persist app_settings:', err);
-      set({ settings: currentSettings, storageError: 'Failed to delete holiday from device storage.' });
-      return;
-    }
-
-    try {
-      await syncNotificationsAndWidgets(useSubjects.getState().subjects, updatedSettings, useAttendance.getState().records);
-    } catch (err) {
-      console.warn('Failed to sync reminders on holiday delete:', err);
-    }
+    await persistAndSyncSettings(
+      updatedSettings,
+      currentSettings,
+      'Failed to delete holiday from device storage.',
+      set
+    );
   },
   loadSettings: async () => {
     const stored = await getFromStorage<AppSettings>('app_settings');
@@ -204,9 +221,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
 
 let systemThemeMediaListener: ((e: MediaQueryListEvent) => void) | null = null;
 
-const DARK_THEMES = new Set<string>(['dark', 'oled', 'dracula', 'cyberpunk', 'nord', 'forest']);
-
-function applyTheme(theme: AppSettings['theme'] | string, accent: 'blue' | 'purple' | 'emerald' | 'amber' | 'rose' = 'blue') {
+function applyTheme(theme: AppSettings['theme'], accent: AppSettings['themeAccent'] = 'blue') {
   const root = window.document.documentElement;
   
   // Clean up previous system theme listener if any
@@ -228,7 +243,7 @@ function applyTheme(theme: AppSettings['theme'] | string, accent: 'blue' | 'purp
     systemThemeMediaListener = listener;
   }
 
-  const isDark = DARK_THEMES.has(theme) || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   
   if (isDark) {
     root.classList.add('dark');

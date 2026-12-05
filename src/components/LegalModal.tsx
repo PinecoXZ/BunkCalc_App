@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { X } from 'reicon-react';
 import { APP_VERSION_NAME } from '../lib/constants';
 
 interface Props {
@@ -8,6 +9,14 @@ interface Props {
 }
 
 const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   return (
     <div
       role="dialog"
@@ -22,9 +31,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
           aria-label="Close modal"
           className="neu-btn p-2.5 rounded-2xl text-slate-600 dark:text-slate-300 cursor-pointer"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-          </svg>
+          <X size={20} weight="Outline" />
         </button>
       </header>
       
@@ -32,7 +39,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
         {type === 'privacy' ? (
           <>
             <p className="text-slate-500 dark:text-slate-400 text-xs italic">
-              Effective Date: September 9, 2026 &bull; Version {APP_VERSION_NAME}
+              Effective Date: December 5, 2026 &bull; Version {APP_VERSION_NAME}
             </p>
             
             <section>
@@ -48,10 +55,10 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
             <section>
               <h3 className="text-slate-900 dark:text-white font-bold text-lg mb-2">2. Our Privacy Commitment: Zero Data Collection</h3>
               <p>
-                BunkCalc is designed with a <span className="text-slate-900 dark:text-white font-bold">local-first, zero-telemetry architecture</span>. All your data — including subjects, attendance history, past session counts, holiday managers, and notification preferences — is stored exclusively in your device&apos;s sandboxed local storage (Android SharedPreferences via Capacitor Preferences). Security PINs are hashed on-device with salted SHA-256 before saving. We operate zero backend tracking servers, databases, or analytics engines.
+                BunkCalc is designed with a <span className="text-slate-900 dark:text-white font-bold">local-first, zero-telemetry architecture</span>. All your data — including subjects, schedules, attendance history, holiday breaks, notification preferences, and local home-screen widget summaries — is stored exclusively in your device&apos;s sandboxed local storage (Android SharedPreferences via Capacitor Preferences). Security PINs are hashed on-device with salted PBKDF2-SHA256 before saving. We operate zero backend tracking servers, databases, or analytics engines.
               </p>
               <p className="mt-2 text-slate-900 dark:text-white font-bold italic">
-                In simple terms: your attendance data never leaves your phone. Optional app-update checks fetch public release metadata from GitHub/Vercel without transmitting personal data and can be disabled in Settings &rarr; About &amp; Legal.
+                In simple terms: your attendance data never leaves your phone. Optional app-update checks fetch public release metadata from GitHub/Vercel without transmitting personal data and can be disabled in Settings &rarr; About &amp; Legal. Offline timetable and academic calendar PDF/text parsing as well as classmate Section QR / .bunkcalc sharing stay strictly on-device; AI image scanning sends only the uploaded timetable or calendar image or scanned PDF pages to an external AI vision service to extract subjects, schedules, or holiday dates — no personal identifiers or attendance logs are sent.
               </p>
             </section>
 
@@ -65,7 +72,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
                 <li>Biometric templates, fingerprint scans, or facial recognition geometry</li>
                 <li>Behavioral analytics, tracking pixels, or third-party cookies</li>
                 <li>Crash telemetry or background usage telemetry</li>
-                <li>Contacts, photos, microphone, or external files</li>
+                <li>Contacts, photo library histories, background microphone streams, or unrequested files</li>
               </ul>
             </section>
 
@@ -90,10 +97,18 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
                 </div>
                 <div className="bg-slate-100 dark:bg-slate-800/50 p-3 rounded-xl">
                   <p className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider mb-1">
-                    Cache &amp; Storage Access
+                    Camera (Optional Classmate QR Scanner)
                   </p>
                   <p className="text-xs">
-                    Accessed only when you manually trigger JSON backup exports, calendar .ics exports, or attendance card generation. All written files remain in app-specific sandbox cache.
+                    Requested only when you tap &quot;Scan Classmate QR Code&quot;. Video frames are decoded strictly on-device in memory to read offline timetable share payloads and are never saved, recorded, or uploaded.
+                  </p>
+                </div>
+                <div className="bg-slate-100 dark:bg-slate-800/50 p-3 rounded-xl">
+                  <p className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider mb-1">
+                    Cache, Storage &amp; Home Screen Widgets
+                  </p>
+                  <p className="text-xs">
+                    Accessed only when you manually pick a timetable/calendar file or export JSON backups, .bunkcalc share files, .ics calendars, PDF reports, or share cards. Optional Android Home Screen Widgets read only a compact local snapshot (next class &amp; attendance percentage) inside SharedPreferences.
                   </p>
                 </div>
               </div>
@@ -128,7 +143,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
         ) : (
           <>
             <p className="text-slate-500 dark:text-slate-400 text-xs italic">
-              Effective Date: September 9, 2026 &bull; Version {APP_VERSION_NAME}
+              Effective Date: December 5, 2026 &bull; Version {APP_VERSION_NAME}
             </p>
             
             <section>
@@ -144,7 +159,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
             <section>
               <h3 className="text-slate-900 dark:text-white font-bold text-lg mb-2">2. Description of Service</h3>
               <p>
-                BunkCalc is a personal attendance estimation and schedule tracking tool designed for university and college students. Features include 1-tap quick marking, Safe Bunk Budget computations, Biometric/PIN security, timetable QR sharing, custom subject thresholds, holiday managers, Meme Roast mode, and Semester Attendance Wrapped generation.
+                BunkCalc is a personal attendance estimation and schedule tracking tool designed for university and college students. Features include 1-tap quick marking, single-tap 2-hour lab session consolidation, Safe Bunk Budget computations, Biometric/PIN security, timetable and academic calendar photo/PDF auto-import, offline Section Share QR / .bunkcalc files, native Android home-screen widgets, timetable .ics and PDF exports, custom subject thresholds, holiday managers, Meme Roast mode, and Semester Attendance Wrapped generation.
               </p>
             </section>
 
@@ -194,7 +209,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
             <section>
               <h3 className="text-slate-900 dark:text-white font-bold text-lg mb-2">7. User Responsibilities</h3>
               <ul className="list-disc ml-5 space-y-1">
-                <li>Input accurate schedules and attendance records for dependable calculations.</li>
+                <li>Input accurate schedules and verify AI-scanned timetables, academic calendar holiday dates, and classmate-shared section imports before saving.</li>
                 <li>Regularly export JSON backups if you wish to preserve your semester journal across phone resets.</li>
                 <li>Cross-verify attendance with your college&apos;s official portal before making academic decisions.</li>
                 <li>Use the app in compliance with institutional honor codes.</li>
@@ -217,7 +232,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
           </>
         )}
         <div className="pt-8 pb-6 text-center text-slate-400 dark:text-slate-500 text-xs font-mono">
-          Last Updated: September 9, 2026 &bull; BunkCalc v{APP_VERSION_NAME} &bull;{' '}
+          Last Updated: December 5, 2026 &bull; BunkCalc v{APP_VERSION_NAME} &bull;{' '}
           <a href="https://github.com/PinecoXZ" target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
             PinecoXZ
           </a>

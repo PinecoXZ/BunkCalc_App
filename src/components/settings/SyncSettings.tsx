@@ -1,4 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Calendar, Flash, Plus, Qr } from 'reicon-react';
+import {
+  getNativeWidgetSupport,
+  requestPinNativeWidget,
+  type NativeWidgetSupport,
+  type NativeWidgetType,
+} from '../../lib/nativeWidgetBridge';
 import type { Subject, AppSettings, AttendanceRecord } from '../../lib/types';
 import SubHeader from './SubHeader';
 
@@ -7,6 +14,7 @@ interface SyncSettingsProps {
   settings: AppSettings;
   records: AttendanceRecord[];
   onBack: () => void;
+  onOpenShareSection?: () => void;
   onShowModal: (modal: {
     isOpen: boolean;
     title: string;
@@ -22,8 +30,52 @@ export const SyncSettings: React.FC<SyncSettingsProps> = ({
   settings,
   records,
   onBack,
+  onOpenShareSection,
   onShowModal,
 }) => {
+  const [isExportingIcs, setIsExportingIcs] = useState(false);
+  const [isSyncingWidgets, setIsSyncingWidgets] = useState(false);
+  const [widgetSupport, setWidgetSupport] = useState<NativeWidgetSupport>({
+    canPin: false,
+    compactCount: 0,
+    scheduleCount: 0,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void getNativeWidgetSupport().then((info) => {
+      if (!cancelled) setWidgetSupport(info);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handlePinWidget = async (type: NativeWidgetType, label: string) => {
+    try {
+      const { syncWidgetData } = await import('../../lib/widgetData');
+      await syncWidgetData(subjects, records, settings);
+      await requestPinNativeWidget(type);
+      const updated = await getNativeWidgetSupport();
+      setWidgetSupport(updated);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onShowModal({
+        isOpen: true,
+        title: `Could Not Pin ${label}`,
+        message:
+          msg ||
+          'Long-press an empty space on your home screen, open Widgets, and drag BunkCalc to your home screen.',
+        type: 'alert',
+        confirmText: 'OK',
+        onConfirm: () => {},
+      });
+    }
+  };
+
+  const totalInstalledWidgets =
+    widgetSupport.compactCount + widgetSupport.scheduleCount;
+
   return (
     <div className="animate-in fade-in duration-150 space-y-6">
       <SubHeader
@@ -32,12 +84,37 @@ export const SyncSettings: React.FC<SyncSettingsProps> = ({
         onBack={onBack}
       />
 
+      {onOpenShareSection && subjects.length > 0 && (
+        <div className="neu-card rounded-3xl p-5 space-y-4 border border-purple-500/20">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-2xl neu-inset flex items-center justify-center text-purple-500 shrink-0">
+              <Qr size={20} weight="Outline" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Share Section Timetable
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed font-medium">
+                Generate an offline QR code, deep link, or .bunkcalc file so classmates can import your entire class schedule in one tap without AI.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenShareSection}
+            className="w-full neu-btn py-3 rounded-2xl text-xs font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer"
+          >
+            <Qr size={16} weight="Outline" />
+            <span>Open Section Share QR</span>
+          </button>
+        </div>
+      )}
+
       <div className="neu-card rounded-3xl p-5 space-y-4">
         <div className="flex items-start gap-3.5">
           <div className="w-11 h-11 rounded-2xl neu-inset flex items-center justify-center text-purple-500 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
+            <Calendar size={20} weight="Outline" />
           </div>
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-white">External Calendar Exporter</p>
@@ -55,72 +132,136 @@ export const SyncSettings: React.FC<SyncSettingsProps> = ({
             </p>
           </div>
           <button 
+            disabled={isExportingIcs}
             onClick={async () => {
-              const { exportTimetableToICS } = await import('../../lib/icsExporter');
-              const res = await exportTimetableToICS(subjects, settings);
-              if (res.success) {
+              if (isExportingIcs) return;
+              setIsExportingIcs(true);
+              try {
+                const { exportTimetableToICS } = await import('../../lib/icsExporter');
+                const res = await exportTimetableToICS(subjects, settings);
+                if (res.success) {
+                  onShowModal({
+                    isOpen: true,
+                    title: "Calendar Exported",
+                    message: "Your semester class timetable and break schedule were exported as an .ics file.",
+                    type: "success",
+                    confirmText: "Done",
+                    onConfirm: () => {},
+                  });
+                } else {
+                  onShowModal({
+                    isOpen: true,
+                    title: "Export Failed",
+                    message: res.error || "Could not generate your .ics calendar file.",
+                    type: "error",
+                    confirmText: "OK",
+                    onConfirm: () => {},
+                  });
+                }
+              } catch (err: unknown) {
+                const errorMsg = err instanceof Error ? err.message : String(err);
                 onShowModal({
                   isOpen: true,
-                  title: "Calendar Exported",
-                  message: "Your semester class timetable and break schedule were exported as an .ics file.",
-                  type: "success",
-                  confirmText: "Done",
+                  title: "Export Failed",
+                  message: errorMsg || "Could not generate your .ics calendar file.",
+                  type: "error",
+                  confirmText: "OK",
                   onConfirm: () => {},
                 });
+              } finally {
+                setIsExportingIcs(false);
               }
             }}
-            className="neu-btn px-4 py-2.5 rounded-xl text-purple-600 dark:text-purple-400 text-xs font-black uppercase tracking-wider flex items-center gap-1.5"
+            className="neu-btn px-4 py-2.5 rounded-xl text-purple-600 dark:text-purple-400 text-xs font-black uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-60"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            <span>Export .ics</span>
+            <Calendar size={14} weight="Outline" />
+            <span>{isExportingIcs ? 'Exporting...' : 'Export .ics'}</span>
           </button>
         </div>
       </div>
 
-      {/* Android Home Screen Widget Integration */}
+      {/* Android Home Screen Widgets */}
       <div className="neu-card rounded-3xl p-5 space-y-4">
         <div className="flex items-start gap-3.5">
           <div className="w-11 h-11 rounded-2xl neu-inset flex items-center justify-center text-blue-500 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-            </svg>
+            <Flash size={20} weight="Filled" />
           </div>
           <div>
-            <p className="text-sm font-bold text-slate-900 dark:text-white">Android Lock Screen & Widget Cache</p>
+            <p className="text-sm font-bold text-slate-900 dark:text-white">Android Home Screen Widgets</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed font-medium">
-              BunkCalc continuously caches attendance telemetry into local key <code className="neu-inset px-1.5 py-0.5 rounded text-[10px] font-mono font-bold">bunkcalc_widget_data</code> for fast Android AppWidgets and lock screen glanceables.
+              Add live auto-themed Attendance Summary (2×2) or Today&apos;s Class Schedule (4×2) widgets directly to your home screen. Updates automatically whenever you log attendance.
             </p>
           </div>
         </div>
 
-        <div className="neu-inset p-4.5 rounded-2xl flex justify-between items-center">
-          <div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => void handlePinWidget('compact', '2×2 Summary Widget')}
+            className="neu-btn p-3.5 rounded-2xl text-left space-y-1 active:scale-[0.98] cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2 text-blue-600 dark:text-blue-400">
+              <span className="text-xs font-black">2×2 Summary</span>
+              <Plus size={14} weight="Outline" />
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug tabular-nums">
+              Ring %, safe bunks &amp; next class
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handlePinWidget('schedule', "4×2 Today Schedule")}
+            className="neu-btn p-3.5 rounded-2xl text-left space-y-1 active:scale-[0.98] cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2 text-emerald-600 dark:text-emerald-400">
+              <span className="text-xs font-black">4×2 Today</span>
+              <Plus size={14} weight="Outline" />
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+              Today&apos;s slots, rooms &amp; live badge
+            </p>
+          </button>
+        </div>
+
+        <div className="neu-inset p-4.5 rounded-2xl flex justify-between items-center gap-3">
+          <div className="min-w-0">
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">Live Widget Status</span>
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                {subjects.length} courses tracked • Synchronized
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums truncate">
+                {subjects.length} courses •{' '}
+                {totalInstalledWidgets > 0
+                  ? `${totalInstalledWidgets} widget(s) pinned`
+                  : 'Cache synced'}
               </span>
             </div>
           </div>
-          <button 
+          <button
+            type="button"
+            disabled={isSyncingWidgets}
             onClick={async () => {
-              const { syncWidgetData } = await import('../../lib/widgetData');
-              await syncWidgetData(subjects, records, settings);
-              onShowModal({
-                isOpen: true,
-                title: "Widget Data Synced",
-                message: "Latest attendance percentages, safe bunk buffers, and class timings were refreshed in local cache.",
-                type: "success",
-                confirmText: "OK",
-                onConfirm: () => {},
-              });
+              setIsSyncingWidgets(true);
+              try {
+                const { syncWidgetData } = await import('../../lib/widgetData');
+                await syncWidgetData(subjects, records, settings);
+                const updated = await getNativeWidgetSupport();
+                setWidgetSupport(updated);
+                onShowModal({
+                  isOpen: true,
+                  title: "Widgets Refreshed",
+                  message: "Latest attendance percentages, safe bunk buffers, and today's class timings were pushed to your widgets.",
+                  type: "success",
+                  confirmText: "OK",
+                  onConfirm: () => {},
+                });
+              } finally {
+                setIsSyncingWidgets(false);
+              }
             }}
-            className="neu-btn px-3.5 py-2 rounded-xl text-blue-600 dark:text-blue-400 text-xs font-black uppercase tracking-wider"
+            className="neu-btn px-3.5 py-2 rounded-xl text-blue-600 dark:text-blue-400 text-xs font-black uppercase tracking-wider shrink-0 active:scale-[0.98] cursor-pointer disabled:opacity-50"
           >
-            Sync Cache
+            {isSyncingWidgets ? 'Syncing...' : 'Refresh'}
           </button>
         </div>
       </div>

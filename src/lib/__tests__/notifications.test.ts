@@ -24,6 +24,7 @@ vi.mock('../permissions', () => ({
 
 import {
   cancelAllNotifications,
+  handleAttendanceAlerts,
   scheduleDailyClassReminders,
   scheduleDailyScheduleDigest,
 } from '../notifications';
@@ -127,5 +128,46 @@ describe('notifications', () => {
     await scheduleDailyClassReminders([multiSlotSubject], expiredSettings, []);
 
     expect(lnMocks.schedule).not.toHaveBeenCalled();
+  });
+
+  it('uses configured globalThreshold in meme mode daily schedule digest', async () => {
+    const tuesdaySubject: Subject = {
+      ...multiSlotSubject,
+      schedule: [{ day: 2, slot: '09:00' }],
+    };
+    const memeSettings: AppSettings = {
+      ...baseSettings,
+      globalThreshold: 0.8,
+      toneMode: 'meme',
+    };
+
+    await scheduleDailyScheduleDigest([tuesdaySubject], memeSettings, []);
+
+    expect(lnMocks.schedule).toHaveBeenCalled();
+    const scheduled = lnMocks.schedule.mock.calls[0][0].notifications;
+    expect(scheduled[0].body).toContain('80%');
+    expect(scheduled[0].body).not.toContain('75%');
+  });
+
+  it('swallows LocalNotifications.schedule errors inside handleAttendanceAlerts', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    lnMocks.schedule.mockRejectedValueOnce(new Error('Native alarm permission denied'));
+
+    const subject: Subject = {
+      ...multiSlotSubject,
+      attendedSoFar: 3,
+      missedSoFar: 0, // 100% before marking absent
+    };
+    const newRecords: AttendanceRecord[] = [
+      { id: 'r-abs-1', subjectId: subject.id, date: '2026-10-05', status: 'absent' },
+      { id: 'r-abs-2', subjectId: subject.id, date: '2026-10-05', status: 'absent' },
+    ]; // 3/5 = 60% < 75%, triggers threshold drop notification
+
+    await expect(
+      handleAttendanceAlerts(subject, [], newRecords, { ...baseSettings, semesterEndDate: '' })
+    ).resolves.toBeUndefined();
+
+    expect(lnMocks.schedule).toHaveBeenCalled();
+    consoleErrorSpy.mockRestore();
   });
 });

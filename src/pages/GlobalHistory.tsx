@@ -49,7 +49,11 @@ const GlobalHistory: React.FC<Props> = ({ onBack }) => {
         if (endDate && record.date > endDate) return false;
         return true;
       })
-      .sort((a, b) => b.date.localeCompare(a.date));
+      .sort((a, b) => {
+        const dateDiff = b.date.localeCompare(a.date);
+        if (dateDiff !== 0) return dateDiff;
+        return (b.slot || '').localeCompare(a.slot || '');
+      });
   }, [records, filterSubjectId, filterStatus, startDate, endDate]);
 
   const visibleRecords = useMemo(() => {
@@ -195,7 +199,7 @@ const GlobalHistory: React.FC<Props> = ({ onBack }) => {
                     {parseLocalDate(record.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', weekday: 'short' })}
                     {record.slot ? ` • ${record.slot}` : ''}
                   </p>
-                  <h4 className="font-bold text-sm truncate text-slate-900 dark:text-white">{getSubjectName(record.subjectId)}</h4>
+                  <h3 className="font-bold text-sm truncate text-slate-900 dark:text-white">{getSubjectName(record.subjectId)}</h3>
                   {record.status !== 'cancelled' ? (
                     <button 
                       onClick={() => markAttendance({ ...record, status: record.status === 'present' ? 'absent' : 'present' })}

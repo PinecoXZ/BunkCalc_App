@@ -61,7 +61,7 @@ export const calculateSubjectStats = (
   // Math.floor(sessionBudget / multiplier) gives the exact number of classes a student can safely skip.
   let bunkBudget = calculateBunkBudget(totalSessions, totalMissed, threshold, multiplier);
 
-  if (!semesterEndDate && remainingClasses === 0 && bunkBudget > 0) {
+  if (remainingClasses === 0 && bunkBudget > 0) {
     bunkBudget = 0;
   }
 
@@ -125,6 +125,7 @@ export const calculateClassesNeededToRecover = (
 
 export interface OverallStats {
   percentage: number;
+  exactPercentage: number;
   totalAttended: number;
   totalClasses: number;
   totalSafeBunks: number;
@@ -155,13 +156,15 @@ export const calculateOverallStats = (
     }
   });
 
-  const percentage = total === 0 ? 100 : Math.round((attended / total) * 100);
+  const exactPercentage = total === 0 ? 100 : (attended / total) * 100;
+  const percentage = Math.round(exactPercentage);
   const thresholdPct = globalThreshold * 100;
   const isSafe = percentage >= thresholdPct;
   const status: 'safe' | 'warning' | 'critical' = percentage >= thresholdPct + 10 ? 'safe' : percentage >= thresholdPct ? 'warning' : 'critical';
 
   return {
     percentage,
+    exactPercentage,
     totalAttended: attended,
     totalClasses: total,
     totalSafeBunks: bunks,
@@ -184,7 +187,7 @@ export const getStatusColor = (percentage: number, threshold: number = 0.75) => 
   return 'text-red-500';
 };
 
-export interface WeekdayStat {
+interface WeekdayStat {
   dayIndex: number;
   dayName: string;
   shortName: string;
@@ -205,7 +208,13 @@ const WEEKDAY_NAMES = [
   { short: 'Sat', full: 'Saturday' },
 ];
 
-export const calculateWeekdayStats = (records: AttendanceRecord[]): WeekdayStat[] => {
+export const calculateWeekdayStats = (
+  records: AttendanceRecord[],
+  subjects: Subject[] = []
+): WeekdayStat[] => {
+  const labSubjectIds = new Set(
+    subjects.filter((s) => s.isLab).map((s) => s.id)
+  );
   const map = new Map<number, { attended: number; missed: number; cancelled: number }>();
   for (let i = 0; i < 7; i++) {
     map.set(i, { attended: 0, missed: 0, cancelled: 0 });
@@ -214,9 +223,10 @@ export const calculateWeekdayStats = (records: AttendanceRecord[]): WeekdayStat[
   records.forEach((r) => {
     const day = parseLocalDate(r.date).getDay();
     const current = map.get(day)!;
-    if (r.status === 'present') current.attended++;
-    else if (r.status === 'absent') current.missed++;
-    else if (r.status === 'cancelled') current.cancelled++;
+    const weight = labSubjectIds.has(r.subjectId) ? 2 : 1;
+    if (r.status === 'present') current.attended += weight;
+    else if (r.status === 'absent') current.missed += weight;
+    else if (r.status === 'cancelled') current.cancelled += weight;
   });
 
   return WEEKDAY_NAMES.map((name, idx) => {
@@ -334,7 +344,9 @@ export const calculateAttendanceStreak = (
     }
 
     if (unmarkedCount > 0) break;
-    streak++;
+    if (hasPresent) {
+      streak++;
+    }
   }
 
   return streak;

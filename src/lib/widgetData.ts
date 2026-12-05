@@ -1,6 +1,8 @@
 import { calculateOverallStats } from './calculations';
+import { collapseConsecutiveLabSlots } from './scheduleUtils';
 import { saveToStorage } from './storage';
 import { isSemesterEnded, toISODateStr } from './dateUtils';
+import { refreshNativeWidgets } from './nativeWidgetBridge';
 import type { Subject, AttendanceRecord, AppSettings, WidgetSyncData, WidgetClassItem } from './types';
 
 const calculateWidgetData = (
@@ -26,7 +28,13 @@ const calculateWidgetData = (
   const overallPercentage = overall.percentage;
   const isSafe = overall.isSafe;
   const totalSafeBunks = overall.totalSafeBunks;
-  const statusColorHex = overallPercentage >= 85 ? '#22c55e' : overallPercentage >= 75 ? '#f59e0b' : '#ef4444';
+  const thresholdPct = Math.round((settings.globalThreshold ?? 0.75) * 100);
+  const statusColorHex =
+    overallPercentage >= thresholdPct + 10
+      ? '#22c55e'
+      : overallPercentage >= thresholdPct
+        ? '#f59e0b'
+        : '#ef4444';
 
   // Check today's classes
   const isTodayHoliday = !!settings.holidayMode || (settings.holidays || []).some(
@@ -37,7 +45,8 @@ const calculateWidgetData = (
 
   if (!isTodayHoliday && !isSemesterEnded(settings.semesterEndDate, todayStr)) {
     subjects.forEach((sub) => {
-      const matchingSlots = (sub.schedule || []).filter(slot => Number(slot.day) === currentDay);
+      const { schedule: cleanSchedule } = collapseConsecutiveLabSlots(sub.schedule || [], sub.isLab);
+      const matchingSlots = cleanSchedule.filter(slot => Number(slot.day) === currentDay);
     matchingSlots.forEach(slot => {
       const [h, m] = slot.slot.split(':').map(Number);
       const slotTimeVal = (h || 0) * 60 + (m || 0);
@@ -116,6 +125,7 @@ export const syncWidgetData = async (
   const data = calculateWidgetData(subjects, records, settings);
   try {
     await saveToStorage('bunkcalc_widget_data', data);
+    await refreshNativeWidgets();
   } catch (err) {
     console.warn('Failed to sync widget data cache:', err);
   }

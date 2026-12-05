@@ -1,15 +1,27 @@
 import React, { useMemo } from 'react';
-import type { AttendanceRecord } from '../lib/types';
+import type { AttendanceRecord, Subject } from '../lib/types';
 import { calculateWeekdayStats } from '../lib/calculations';
 
 interface Props {
   records: AttendanceRecord[];
+  subjects?: Subject[];
+  threshold?: number;
 }
 
-export const DayOfWeekHeatmap: React.FC<Props> = ({ records }) => {
+export const DayOfWeekHeatmap: React.FC<Props> = ({ records, subjects = [], threshold = 0.75 }) => {
   const weekdayStats = useMemo(() => {
-    return calculateWeekdayStats(records).filter(s => s.dayIndex !== 0); // Mon - Sat
-  }, [records]);
+    const all = calculateWeekdayStats(records, subjects);
+    const sunday = all.find((s) => s.dayIndex === 0);
+    const hasSundayData = Boolean(sunday && (sunday.total > 0 || sunday.cancelled > 0));
+    if (hasSundayData) {
+      // Put Mon..Sat then Sun
+      return [...all.filter((s) => s.dayIndex !== 0), sunday!];
+    }
+    return all.filter((s) => s.dayIndex !== 0);
+  }, [records, subjects]);
+
+  const thresholdPct = threshold * 100;
+  const safeThresholdPct = thresholdPct + 10;
 
   const bestDay = useMemo(() => {
     const active = weekdayStats.filter(s => s.total > 0);
@@ -38,7 +50,7 @@ export const DayOfWeekHeatmap: React.FC<Props> = ({ records }) => {
 
       <div className="neu-card rounded-3xl p-5 space-y-5">
         {/* Heatmap Grid */}
-        <div className="grid grid-cols-6 gap-2">
+        <div className={`grid ${weekdayStats.length === 7 ? 'grid-cols-7' : 'grid-cols-6'} gap-2`}>
           {weekdayStats.map((item) => {
             const hasData = item.total > 0;
             const pct = item.percentage;
@@ -46,10 +58,10 @@ export const DayOfWeekHeatmap: React.FC<Props> = ({ records }) => {
             let textColor = 'text-slate-400';
 
             if (hasData) {
-              if (pct >= 85) {
+              if (pct >= safeThresholdPct) {
                 barColor = 'bg-gradient-to-t from-emerald-600 to-emerald-400';
                 textColor = 'text-emerald-500';
-              } else if (pct >= 75) {
+              } else if (pct >= thresholdPct) {
                 barColor = 'bg-gradient-to-t from-amber-600 to-amber-400';
                 textColor = 'text-amber-500';
               } else {
@@ -107,7 +119,7 @@ export const DayOfWeekHeatmap: React.FC<Props> = ({ records }) => {
               </div>
             )}
 
-            {worstDay && worstDay.total > 0 && worstDay.percentage < 85 && (
+            {worstDay && worstDay.total > 0 && worstDay.percentage < safeThresholdPct && (
               <div className="neu-flat-sm p-3.5 rounded-2xl border border-amber-500/20">
                 <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400 mb-1">
                   <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

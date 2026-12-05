@@ -28,21 +28,51 @@ describe('useUpdateStore', () => {
     expect(isSafeHttpsUrl('javascript:alert(1)')).toBe(false);
   });
 
-  it('short-circuits fallback fetches when primary endpoint confirms app is up-to-date', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        versionCode: APP_VERSION_CODE,
-        versionName: APP_VERSION_NAME,
-        apkUrl: 'https://bunk-calc-web.vercel.app/bunkcalc.apk',
-      }),
-    });
+  it('checks fallback sources when primary endpoint is up-to-date and detects newer fallback releases', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          versionCode: APP_VERSION_CODE,
+          versionName: APP_VERSION_NAME,
+          apkUrl: 'https://bunk-calc-web.vercel.app/bunkcalc.apk',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          tag_name: 'v2.9.9',
+          html_url: 'https://github.com/PinecoXZ/BunkCalc_App/releases/tag/v2.9.9',
+          body: 'Hotfix release',
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const hasUpdate = await useUpdateStore.getState().checkForUpdates(true);
+    expect(hasUpdate).toBe(true);
+    expect(useUpdateStore.getState().isUpdateAvailable).toBe(true);
+    expect(useUpdateStore.getState().latestVersion).toBe('2.9.9');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns false when all reachable sources confirm app is up-to-date', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ versionCode: APP_VERSION_CODE, versionName: APP_VERSION_NAME }),
+      })
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ versionCode: APP_VERSION_CODE, versionName: APP_VERSION_NAME }),
+      });
     vi.stubGlobal('fetch', fetchMock);
 
     const hasUpdate = await useUpdateStore.getState().checkForUpdates(true);
     expect(hasUpdate).toBe(false);
     expect(useUpdateStore.getState().isUpdateAvailable).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('detects newer version and sanitizes unsafe apkUrl', async () => {

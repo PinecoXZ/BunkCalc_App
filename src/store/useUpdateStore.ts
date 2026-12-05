@@ -12,7 +12,7 @@ import {
 import { isNewerVersion, extractVersionString } from '../lib/versionUtils';
 import { notifyAppUpdateAvailable } from '../lib/notifications';
 
-export interface VersionInfo {
+interface VersionInfo {
   versionCode?: number;
   versionName: string;
   apkUrl: string;
@@ -217,37 +217,28 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       versionName: APP_VERSION_NAME,
     };
 
-    // Try sources from highest to lowest freshness; stop once any source responds cleanly.
+    // Try sources in order; continue checking fallbacks if an earlier source reports no update
+    // so a stale primary endpoint cannot hide a newer release on GitHub Releases or Vercel.
     const candidateSources = [checkGithubRaw, checkGithubApi, checkGithubAtom, checkVercelJson];
 
     for (const fetchStrategy of candidateSources) {
       const remote = await fetchStrategy();
-      if (remote) {
-        const isNewer = isNewerVersion(remote, current);
-        if (isNewer) {
-          const latestVersion = remote.versionName || `v${remote.versionCode || ''}`;
-          const apkUrl = sanitizeApkUrl(remote.apkUrl, DEFAULT_APK_DOWNLOAD_URL);
-          const changelog = remote.changelog || '';
-
-          set({
-            isUpdateAvailable: true,
-            latestVersion,
-            apkUrl,
-            changelog,
-            isChecking: false,
-            lastChecked: Date.now(),
-          });
-
-          await notifyAppUpdateAvailable(latestVersion);
-          return true;
-        }
+      if (remote && isNewerVersion(remote, current)) {
+        const latestVersion = remote.versionName || `v${remote.versionCode || ''}`;
+        const apkUrl = sanitizeApkUrl(remote.apkUrl, DEFAULT_APK_DOWNLOAD_URL);
+        const changelog = remote.changelog || '';
 
         set({
-          isUpdateAvailable: false,
+          isUpdateAvailable: true,
+          latestVersion,
+          apkUrl,
+          changelog,
           isChecking: false,
           lastChecked: Date.now(),
         });
-        return false;
+
+        await notifyAppUpdateAvailable(latestVersion);
+        return true;
       }
     }
 

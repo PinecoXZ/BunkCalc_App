@@ -12,6 +12,7 @@ interface BunkMeterProps {
   showDetails?: boolean;
   isSemesterEnded?: boolean;
   thresholdPct?: number;
+  warningBufferPct?: number;
 }
 
 export const BunkMeter: React.FC<BunkMeterProps> = ({
@@ -25,7 +26,8 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
   label = "Overall Health",
   showDetails = true,
   isSemesterEnded = false,
-  thresholdPct = 75
+  thresholdPct = 75,
+  warningBufferPct = 5,
 }) => {
   const [animatedPct, setAnimatedPct] = useState(0);
 
@@ -41,15 +43,16 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (animatedPct / 100) * circumference;
 
+  const warningCeiling = thresholdPct + Math.max(0, warningBufferPct);
   let ringColor = 'stroke-emerald-500';
   let badgeText = 'text-emerald-600 dark:text-emerald-400';
   let statusText = 'Safe Zone';
 
-  if (percentage < 75) {
+  if (percentage < thresholdPct) {
     ringColor = 'stroke-rose-500';
     badgeText = 'text-rose-600 dark:text-rose-400';
     statusText = 'Danger Zone';
-  } else if (percentage < 80) {
+  } else if (percentage < warningCeiling) {
     ringColor = 'stroke-amber-500';
     badgeText = 'text-amber-600 dark:text-amber-400';
     statusText = 'Warning Zone';
@@ -63,7 +66,7 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
         {/* Glow background effect */}
         <div 
           className={`absolute inset-0 rounded-full blur-2xl opacity-15 transition-all ${
-            percentage >= 80 ? 'bg-emerald-500' : percentage >= 75 ? 'bg-amber-500' : 'bg-rose-500'
+            percentage >= warningCeiling ? 'bg-emerald-500' : percentage >= thresholdPct ? 'bg-amber-500' : 'bg-rose-500'
           }`} 
         />
 

@@ -18,8 +18,7 @@ const K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-function sha256FallbackHex(input: string): string {
-  const bytes = new TextEncoder().encode(input);
+function sha256Bytes(bytes: Uint8Array): Uint8Array {
   const bitLen = bytes.length * 8;
   const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
   const buf = new Uint8Array(paddedLen);
@@ -89,9 +88,57 @@ function sha256FallbackHex(input: string): string {
     h7 = (h7 + h) >>> 0;
   }
 
-  return [h0, h1, h2, h3, h4, h5, h6, h7]
-    .map((v) => v.toString(16).padStart(8, '0'))
-    .join('');
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  [h0, h1, h2, h3, h4, h5, h6, h7].forEach((val, idx) => outView.setUint32(idx * 4, val, false));
+  return out;
+}
+
+function sha256FallbackHex(input: string): string {
+  return bytesToHex(sha256Bytes(new TextEncoder().encode(input)));
+}
+
+function hmacSha256Bytes(keyBytes: Uint8Array, messageBytes: Uint8Array): Uint8Array {
+  const blockSize = 64;
+  const normalizedKey = keyBytes.length > blockSize ? sha256Bytes(keyBytes) : keyBytes;
+  const paddedKey = new Uint8Array(blockSize);
+  paddedKey.set(normalizedKey);
+
+  const ipad = new Uint8Array(blockSize);
+  const opad = new Uint8Array(blockSize);
+  for (let i = 0; i < blockSize; i++) {
+    ipad[i] = paddedKey[i] ^ 0x36;
+    opad[i] = paddedKey[i] ^ 0x5c;
+  }
+
+  const innerInput = new Uint8Array(blockSize + messageBytes.length);
+  innerInput.set(ipad);
+  innerInput.set(messageBytes, blockSize);
+  const innerHash = sha256Bytes(innerInput);
+
+  const outerInput = new Uint8Array(blockSize + innerHash.length);
+  outerInput.set(opad);
+  outerInput.set(innerHash, blockSize);
+  return sha256Bytes(outerInput);
+}
+
+/** Pure-JS RFC 8018 PBKDF2-HMAC-SHA256 fallback (32-byte key) when SubtleCrypto is unavailable. */
+function pbkdf2FallbackHex(pin: string, saltHex: string, iterations: number): string {
+  const passwordBytes = new TextEncoder().encode(pin);
+  const saltBytes = hexToBytes(saltHex);
+  const saltWithBlock = new Uint8Array(saltBytes.length + 4);
+  saltWithBlock.set(saltBytes);
+  new DataView(saltWithBlock.buffer).setUint32(saltBytes.length, 1, false);
+
+  let u = hmacSha256Bytes(passwordBytes, saltWithBlock);
+  const t = new Uint8Array(u);
+  for (let i = 1; i < iterations; i++) {
+    u = hmacSha256Bytes(passwordBytes, u);
+    for (let j = 0; j < 32; j++) {
+      t[j] ^= u[j];
+    }
+  }
+  return bytesToHex(t);
 }
 
 async function sha256Hex(input: string): Promise<string> {
@@ -107,16 +154,11 @@ async function sha256Hex(input: string): Promise<string> {
 
 function generateSalt(): string {
   const bytes = new Uint8Array(16);
-  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.getRandomValues) {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.getRandomValues) {
+    throw new Error('Secure random number generator unavailable');
   }
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  globalThis.crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -212,11 +254,11 @@ export async function verifyPin(enteredPin: string, storedPin?: string): Promise
     const [, iterStr, salt, expectedHex] = pbkdf2Match;
     const iterations = parseInt(iterStr, 10);
     if (!Number.isFinite(iterations) || iterations < 1) return false;
-    if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.subtle) {
-      const actualHex = await pbkdf2Hex(enteredPin, salt, iterations);
-      return constantTimeEqual(actualHex.toLowerCase(), expectedHex.toLowerCase());
-    }
-    return false;
+    const actualHex =
+      typeof globalThis.crypto !== 'undefined' && globalThis.crypto.subtle
+        ? await pbkdf2Hex(enteredPin, salt, iterations)
+        : pbkdf2FallbackHex(enteredPin, salt, iterations);
+    return constantTimeEqual(actualHex.toLowerCase(), expectedHex.toLowerCase());
   }
 
   const stretchedMatch = storedPin.match(STRETCHED_HASH_RE);

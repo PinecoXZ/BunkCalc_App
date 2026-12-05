@@ -176,6 +176,15 @@ body {
   color: #f1f5f9;
 }
 
+/* Safe-Area Insets for Android 15/16 Edge-to-Edge & Notches */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
 /* ==========================================================================
    GLASSMORPHIC / NEUMORPHIC UTILITIES
    ========================================================================== */

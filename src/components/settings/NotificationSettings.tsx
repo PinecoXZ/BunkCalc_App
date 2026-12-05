@@ -2,6 +2,7 @@ import React from 'react';
 import type { AppSettings } from '../../lib/types';
 import SubHeader from './SubHeader';
 import { ensureNotificationPermission } from '../../lib/permissions';
+import { TIME_REGEX } from '../../lib/validation';
 
 interface NotificationSettingsProps {
   settings: AppSettings;
@@ -178,7 +179,11 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({
                 <input 
                   type="time" 
                   value={settings.dailyDigestTime || '07:30'}
-                  onChange={(e) => setSettings({ ...settings, dailyDigestTime: e.target.value })}
+                  onChange={(e) => {
+                    if (TIME_REGEX.test(e.target.value)) {
+                      setSettings({ ...settings, dailyDigestTime: e.target.value });
+                    }
+                  }}
                   className="neu-input rounded-xl px-2.5 py-1.5 text-xs font-bold outline-none text-slate-900 dark:text-white"
                 />
                 <button 

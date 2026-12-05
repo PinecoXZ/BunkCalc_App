@@ -111,7 +111,7 @@ BunkCalc1/
 - **Node.js** ≥ 20
 - **pnpm** ≥ 10
 - **Android Studio** (for building the APK)
-- **Java JDK 17** (for Gradle)
+- **Java JDK 21** (for Gradle)
 
 ### Installation
 
@@ -155,7 +155,7 @@ BunkCalc takes security seriously as a local-first application:
 | **Import Validation** | JSON import payloads are schema-validated with prototype pollution detection & date validation |
 | **Type Safety** | Full TypeScript with strict mode across the entire codebase (0 ESLint errors) |
 | **No Secrets in Code** | Zero API keys, tokens, or credentials — the app has no backend |
-| **Local Storage & PIN Hashing** | Data persisted via Capacitor Preferences (sandboxed on-device SharedPreferences) with salted SHA-256 PIN hashing and `allowBackup="false"` |
+| **Local Storage & PIN Hashing** | Data persisted via Capacitor Preferences (sandboxed on-device SharedPreferences) with salted PBKDF2-SHA256 PIN hashing and `allowBackup="false"` |
 
 ---
 

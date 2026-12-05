@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { BiometricAuth, BiometryType } from '@aparajita/capacitor-biometric-auth';
 
 interface BiometricStatus {
@@ -10,6 +11,14 @@ interface BiometricStatus {
  * Checks whether biometric hardware (Fingerprint / Face ID) is supported and enrolled on this device.
  */
 export const checkBiometricAvailability = async (): Promise<BiometricStatus> => {
+  if (!Capacitor.isNativePlatform()) {
+    return {
+      isAvailable: false,
+      biometryType: 'none',
+      reason: 'Biometric unlock is only available on native mobile builds',
+    };
+  }
+
   try {
     const info = await BiometricAuth.checkBiometry();
     if (info.isAvailable) {
@@ -29,20 +38,6 @@ export const checkBiometricAvailability = async (): Promise<BiometricStatus> => 
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
-    // Fallback: check WebAuthn user-verifying platform authenticator
-    if (typeof window !== 'undefined' && window.PublicKeyCredential) {
-      try {
-        const available = await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-        if (available) {
-          return {
-            isAvailable: true,
-            biometryType: 'fingerprint',
-          };
-        }
-      } catch {
-        // ignore
-      }
-    }
     return {
       isAvailable: false,
       biometryType: 'none',

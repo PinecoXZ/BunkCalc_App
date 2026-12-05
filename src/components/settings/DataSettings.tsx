@@ -30,6 +30,31 @@ export const DataSettings: React.FC<DataSettingsProps> = ({
   onShowModal,
 }) => {
   const [showArchivedList, setShowArchivedList] = useState(false);
+  const [busyAction, setBusyAction] = useState<'backup' | 'csv' | 'pdf' | null>(null);
+
+  const runExport = async (
+    action: 'backup' | 'csv' | 'pdf',
+    label: string,
+    exporter: () => Promise<void>
+  ) => {
+    if (busyAction) return;
+    setBusyAction(action);
+    try {
+      await exporter();
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      onShowModal({
+        isOpen: true,
+        title: `${label} Failed`,
+        message: errorMsg || `Could not complete ${label.toLowerCase()}.`,
+        type: 'error',
+        confirmText: 'OK',
+        onConfirm: () => {},
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -110,15 +135,16 @@ export const DataSettings: React.FC<DataSettingsProps> = ({
 
       <div className="grid grid-cols-3 gap-3.5">
         <button 
-          onClick={exportAppState}
-          className="neu-btn p-4 rounded-2xl flex flex-col items-center gap-2"
+          onClick={() => runExport('backup', 'Backup Export', exportAppState)}
+          disabled={busyAction !== null}
+          className="neu-btn p-4 rounded-2xl flex flex-col items-center gap-2 disabled:opacity-60"
         >
           <div className="w-10 h-10 rounded-xl neu-inset flex items-center justify-center text-blue-500">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a2 2 0 002 2h10a2 2 0 002-2v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
             </svg>
           </div>
-          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Backup</span>
+          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{busyAction === 'backup' ? 'Saving...' : 'Backup'}</span>
         </button>
         
         <label
@@ -149,27 +175,29 @@ export const DataSettings: React.FC<DataSettingsProps> = ({
 
       <div className="grid grid-cols-2 gap-3.5">
         <button 
-          onClick={exportToCSV}
-          className="neu-btn p-4 rounded-2xl flex items-center gap-3 text-left"
+          onClick={() => runExport('csv', 'CSV Export', exportToCSV)}
+          disabled={busyAction !== null}
+          className="neu-btn p-4 rounded-2xl flex items-center gap-3 text-left disabled:opacity-60"
         >
           <div className="w-9 h-9 rounded-xl neu-inset flex items-center justify-center text-emerald-500 flex-shrink-0">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
-          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Export CSV</span>
+          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{busyAction === 'csv' ? 'Exporting...' : 'Export CSV'}</span>
         </button>
         
         <button 
-          onClick={exportToPDF}
-          className="neu-btn p-4 rounded-2xl flex items-center gap-3 text-left"
+          onClick={() => runExport('pdf', 'PDF Export', exportToPDF)}
+          disabled={busyAction !== null}
+          className="neu-btn p-4 rounded-2xl flex items-center gap-3 text-left disabled:opacity-60"
         >
           <div className="w-9 h-9 rounded-xl neu-inset flex items-center justify-center text-rose-500 flex-shrink-0">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
-          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Export PDF</span>
+          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{busyAction === 'pdf' ? 'Exporting...' : 'Export PDF'}</span>
         </button>
       </div>
 

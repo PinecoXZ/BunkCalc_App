@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
+import { Calendar, Share, Sun } from 'reicon-react';
 import { v4 as uuidv4 } from 'uuid';
 import TodayList from '../components/TodayList';
-import ShareModal from '../components/ShareModal';
 import { ArchiveSemesterModal } from '../components/settings/ArchiveSemesterModal';
 import { AppModal } from '../components/AppModal';
 import { useSubjects } from '../store/useSubjects';
@@ -10,6 +10,8 @@ import { useSettings } from '../store/useSettings';
 import { registerBackHandler } from '../lib/backHandler';
 import { useCurrentDate } from '../lib/useCurrentDate';
 import { isSemesterEnded } from '../lib/dateUtils';
+
+const ShareModal = lazy(() => import('../components/ShareModal'));
 
 const Today: React.FC = () => {
   const { subjects } = useSubjects();
@@ -65,9 +67,7 @@ const Today: React.FC = () => {
           aria-label="Share attendance summary"
           className="neu-btn w-10 h-10 rounded-2xl flex items-center justify-center text-blue-500 hover:scale-105"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-          </svg>
+          <Share size={20} weight="Outline" />
         </button>
       </header>
 
@@ -76,9 +76,7 @@ const Today: React.FC = () => {
           <div className="mb-6 neu-card rounded-3xl p-4.5 border-amber-500/30 flex justify-between items-center">
             <div className="flex items-center gap-3.5">
               <div className="neu-flat-sm w-11 h-11 rounded-2xl flex items-center justify-center text-amber-500">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
+                <Sun size={20} weight="Outline" />
               </div>
               <div>
                 <p className="text-amber-600 dark:text-amber-400 font-extrabold text-sm">Today is a Holiday</p>
@@ -97,9 +95,7 @@ const Today: React.FC = () => {
             onClick={() => addHoliday({ id: uuidv4(), name: 'Holiday', startDate: todayDateStr, endDate: todayDateStr })}
             className="mb-6 w-full neu-card rounded-3xl p-4 flex items-center justify-center gap-2 text-blue-600 dark:text-blue-400 cursor-pointer active:scale-[0.99] transition-all"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
+            <Calendar size={20} weight="Outline" />
             <span className="font-extrabold text-sm">Mark Today as Holiday</span>
           </button>
         )
@@ -123,12 +119,16 @@ const Today: React.FC = () => {
       )}
 
       {/* Interactive Share Modal */}
-      <ShareModal
-        isOpen={showShareModal}
-        onClose={() => setShowShareModal(false)}
-        subjects={subjects}
-        records={records}
-      />
+      {showShareModal && (
+        <Suspense fallback={null}>
+          <ShareModal
+            isOpen={showShareModal}
+            onClose={() => setShowShareModal(false)}
+            subjects={subjects}
+            records={records}
+          />
+        </Suspense>
+      )}
 
       <ArchiveSemesterModal
         isOpen={showArchiveModal}

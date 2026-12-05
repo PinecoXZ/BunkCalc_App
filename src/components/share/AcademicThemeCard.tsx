@@ -7,6 +7,7 @@ export const AcademicThemeCard: React.FC<ThemeCardProps> = ({
   totalAttended,
   totalPossible,
   totalSafeBunks,
+  globalThreshold = 0.75,
   subjectWithStats,
 }) => {
   return (
@@ -94,7 +95,7 @@ export const AcademicThemeCard: React.FC<ThemeCardProps> = ({
                     <td style={{ padding: '6px 0', textAlign: 'center', color: '#64748b', fontSize: '10px' }}>
                       {stats.bunkBudget >= 0 ? `${stats.bunkBudget}` : `Req ${stats.classesNeededToRecover}`}
                     </td>
-                    <td style={{ padding: '6px 0', textAlign: 'right', fontWeight: 800, color: stats.attendancePct >= (s.threshold ?? 0.75) * 100 ? '#166534' : '#991b1b' }}>
+                    <td style={{ padding: '6px 0', textAlign: 'right', fontWeight: 800, color: stats.attendancePct >= (s.threshold ?? globalThreshold) * 100 ? '#166534' : '#991b1b' }}>
                       {stats.attendancePct.toFixed(0)}%
                     </td>
                   </tr>

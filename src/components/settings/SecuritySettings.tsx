@@ -2,6 +2,7 @@ import React from 'react';
 import type { AppSettings } from '../../lib/types';
 import SubHeader from './SubHeader';
 import { checkBiometricAvailability, authenticateWithBiometrics } from '../../lib/biometrics';
+import { suppressAppLockTemporarily } from '../../lib/appLockBridge';
 
 interface SecuritySettingsProps {
   settings: AppSettings;
@@ -121,6 +122,7 @@ export const SecuritySettings: React.FC<SecuritySettingsProps> = ({
               <div className="pt-2 flex justify-end">
                 <button
                   onClick={async () => {
+                    suppressAppLockTemporarily();
                     const res = await authenticateWithBiometrics('Verify fingerprint sensor functionality');
                     onShowModal({
                       isOpen: true,

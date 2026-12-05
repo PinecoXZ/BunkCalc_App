@@ -3,7 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Subject } from '../lib/types';
 import { useSettings } from '../store/useSettings';
 import { useSubjects } from '../store/useSubjects';
-import { sanitizeName, validateSubjectName } from '../lib/validation';
+import { TIME_REGEX, sanitizeName, validateSubjectName } from '../lib/validation';
+import { normalizeSubjectSchedule } from '../lib/scheduleUtils';
 import { AppModal } from './AppModal';
 
 interface Props {
@@ -28,13 +29,16 @@ const SubjectModal: React.FC<Props> = ({ subject, onSave, onCancel }) => {
   );
   const [globalSlot, setGlobalTime] = useState(subject?.schedule[0]?.slot || '09:00');
 
-  // Map of day -> slot
+  // Map of day -> primary slot (keep first slot so multi-slot days stay stable)
   const [scheduleMap, setScheduleMap] = useState<Record<number, string>>(
-    subject?.schedule.reduce((acc, curr) => ({ ...acc, [curr.day]: curr.slot }), {}) || {}
+    subject?.schedule.reduce<Record<number, string>>((acc, curr) => {
+      if (acc[curr.day] === undefined) acc[curr.day] = curr.slot;
+      return acc;
+    }, {}) || {}
   );
 
-  const [attendedSoFar, setAttendedSoFar] = useState<number>(subject?.attendedSoFar || 0);
-  const [missedSoFar, setMissedSoFar] = useState<number>(subject?.missedSoFar || 0);
+  const [attendedInput, setAttendedInput] = useState<string>(String(subject?.attendedSoFar ?? 0));
+  const [missedInput, setMissedInput] = useState<string>(String(subject?.missedSoFar ?? 0));
   const [threshold, setThreshold] = useState<number>(subject?.threshold || settings.globalThreshold);
 
   // Modal Dialog state for validation/errors
@@ -97,10 +101,32 @@ const SubjectModal: React.FC<Props> = ({ subject, onSave, onCancel }) => {
       return;
     }
 
-    const existingSlotsByDay = new Map<number, { room?: string; faculty?: string }>();
+    const hasInvalidSlot = days.some((day) => {
+      const slot = (useCustomTime ? scheduleMap[day] : globalSlot) || '';
+      return !TIME_REGEX.test(slot);
+    });
+    if (hasInvalidSlot) {
+      setModal({
+        isOpen: true,
+        title: "Invalid Class Time",
+        message: "Please enter valid class times in HH:MM format.",
+        type: "error",
+        confirmText: "OK",
+        onConfirm: () => setModal(null)
+      });
+      return;
+    }
+
+    const primarySlotsByDay = new Map<number, { room?: string; faculty?: string }>();
+    const extraSlotsByDay = new Map<number, Array<{ slot: string; room?: string; faculty?: string }>>();
     subject?.schedule.forEach((sc) => {
-      if (!existingSlotsByDay.has(Number(sc.day))) {
-        existingSlotsByDay.set(Number(sc.day), { room: sc.room, faculty: sc.faculty });
+      const dayNum = Number(sc.day);
+      if (!primarySlotsByDay.has(dayNum)) {
+        primarySlotsByDay.set(dayNum, { room: sc.room, faculty: sc.faculty });
+      } else {
+        const extras = extraSlotsByDay.get(dayNum) ?? [];
+        extras.push({ slot: sc.slot, room: sc.room, faculty: sc.faculty });
+        extraSlotsByDay.set(dayNum, extras);
       }
     });
     
@@ -112,22 +138,29 @@ const SubjectModal: React.FC<Props> = ({ subject, onSave, onCancel }) => {
       isLab,
       room: sanitizedRoom,
       faculty: sanitizedFaculty,
-      schedule: days.map(day => {
-        const prevSlot = existingSlotsByDay.get(day);
+      schedule: days.flatMap((day) => {
+        const prevSlot = primarySlotsByDay.get(day);
         const keepCustomSlotRoom = prevSlot?.room && prevSlot.room !== prevTopRoom && sanitizedRoom === prevTopRoom;
         const keepCustomSlotFaculty = prevSlot?.faculty && prevSlot.faculty !== prevTopFaculty && sanitizedFaculty === prevTopFaculty;
-        return {
+        const primarySlot = {
           day,
           slot: (useCustomTime ? scheduleMap[day] : globalSlot) || '09:00',
           room: keepCustomSlotRoom ? prevSlot.room : sanitizedRoom,
           faculty: keepCustomSlotFaculty ? prevSlot.faculty : sanitizedFaculty,
         };
+        const extras = (extraSlotsByDay.get(day) ?? []).map((extra) => ({
+          day,
+          slot: extra.slot,
+          room: extra.room && extra.room !== prevTopRoom && sanitizedRoom === prevTopRoom ? extra.room : sanitizedRoom,
+          faculty: extra.faculty && extra.faculty !== prevTopFaculty && sanitizedFaculty === prevTopFaculty ? extra.faculty : sanitizedFaculty,
+        }));
+        return [primarySlot, ...extras];
       }),
-      attendedSoFar: Math.max(0, attendedSoFar),
-      missedSoFar: Math.max(0, missedSoFar),
+      attendedSoFar: Math.max(0, parseInt(attendedInput, 10) || 0),
+      missedSoFar: Math.max(0, parseInt(missedInput, 10) || 0),
     };
     
-    onSave(newSub);
+    onSave(normalizeSubjectSchedule(newSub));
   };
 
   const toggleDay = (idx: number) => {
@@ -327,9 +360,10 @@ const SubjectModal: React.FC<Props> = ({ subject, onSave, onCancel }) => {
                   id="subject-attended-input"
                   type="number" 
                   min={0}
-                  value={attendedSoFar}
-                  onChange={(e) => setAttendedSoFar(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="neu-input w-full p-2.5 rounded-2xl text-sm font-black text-slate-900 dark:text-white"
+                  value={attendedInput}
+                  onChange={(e) => setAttendedInput(e.target.value.replace(/[^\d]/g, ''))}
+                  onBlur={() => setAttendedInput(String(Math.max(0, parseInt(attendedInput, 10) || 0)))}
+                  className="neu-input w-full p-2.5 rounded-2xl text-sm font-black text-slate-900 dark:text-white tabular-nums"
                 />
               </div>
               <div className="flex-1">
@@ -338,9 +372,10 @@ const SubjectModal: React.FC<Props> = ({ subject, onSave, onCancel }) => {
                   id="subject-missed-input"
                   type="number" 
                   min={0}
-                  value={missedSoFar}
-                  onChange={(e) => setMissedSoFar(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="neu-input w-full p-2.5 rounded-2xl text-sm font-black text-slate-900 dark:text-white"
+                  value={missedInput}
+                  onChange={(e) => setMissedInput(e.target.value.replace(/[^\d]/g, ''))}
+                  onBlur={() => setMissedInput(String(Math.max(0, parseInt(missedInput, 10) || 0)))}
+                  className="neu-input w-full p-2.5 rounded-2xl text-sm font-black text-slate-900 dark:text-white tabular-nums"
                 />
               </div>
             </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 
-export interface AppModalProps {
+interface AppModalProps {
   isOpen: boolean;
   title: string;
   message: string;

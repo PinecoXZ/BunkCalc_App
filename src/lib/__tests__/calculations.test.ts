@@ -366,6 +366,24 @@ describe('BunkCalc Calculation Engine (TRD §3)', () => {
 
       expect(calculateAttendanceStreak(records, [subject], holidays)).toBe(2);
     });
+
+    it('does not inflate attendance streak on days with only cancelled classes', () => {
+      const subject = createSubject({
+        schedule: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, slot: '10:00' })),
+      });
+
+      const day0 = formatDate(0);
+      const day1 = formatDate(1);
+      const day2 = formatDate(2);
+
+      const records: AttendanceRecord[] = [
+        { id: '1', subjectId: subject.id, date: day0.dateStr, status: 'present' },
+        { id: '2', subjectId: subject.id, date: day1.dateStr, status: 'cancelled' },
+        { id: '3', subjectId: subject.id, date: day2.dateStr, status: 'present' },
+      ];
+
+      expect(calculateAttendanceStreak(records, [subject])).toBe(2);
+    });
   });
 
   describe('Global Threshold Fallback & Recovery Invariants', () => {
@@ -397,6 +415,29 @@ describe('BunkCalc Calculation Engine (TRD §3)', () => {
       }
       const overall = calculateOverallStats([subject], [], '2026-12-31', [], 0.75);
       expect(overall.classesNeededTotal).toBe(stats.bunkBudget < 0 ? stats.classesNeededToRecover : 0);
+    });
+
+    it('clamps bunkBudget to 0 when remainingClasses is 0 even if above threshold', () => {
+      const subject = createSubject({
+        threshold: 0.75,
+        attendedSoFar: 9,
+        missedSoFar: 1, // 90%, plenty of historical slack
+      });
+
+      const stats = calculateSubjectStats(subject, [], '2020-01-01', [], 0.75);
+      expect(stats.remainingClasses).toBe(0);
+      expect(stats.bunkBudget).toBe(0);
+    });
+
+    it('exposes unrounded exactPercentage on OverallStats alongside rounded percentage', () => {
+      const subject = createSubject({
+        attendedSoFar: 7,
+        missedSoFar: 2, // 77.777...%
+      });
+
+      const overall = calculateOverallStats([subject], [], '', [], 0.75);
+      expect(overall.exactPercentage).toBeCloseTo(77.777, 2);
+      expect(overall.percentage).toBe(78);
     });
   });
 });

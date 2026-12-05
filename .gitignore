@@ -43,9 +43,10 @@ android/capacitor-cordova-android-plugins/
 .env.*
 !.env.example
 
-# Android signing keystores — NEVER commit these
+# Android signing keystores & binaries — NEVER commit these
 *.jks
 *.keystore
+*.apk
 
 # OS generated files
 .DS_Store

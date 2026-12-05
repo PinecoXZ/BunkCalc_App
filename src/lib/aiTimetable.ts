@@ -1,4 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { DEFAULT_AI_PROXY_URL } from './constants';
 import { sanitizeExtractedResult } from './timetableParser';
 import type { ExtractedTimetableResult } from './timetableTypes';
 
@@ -103,7 +104,12 @@ async function postAiRequest(
       headers,
       body: JSON.stringify(requestBody),
     });
-    status = response.status;
+    status =
+      typeof response.status === 'number'
+        ? response.status
+        : response.ok
+          ? 200
+          : 500;
     try {
       if (typeof response.json === 'function') {
         parsed = await response.json();
@@ -135,8 +141,16 @@ function getConfiguredAiKey(): string {
   return raw.trim();
 }
 
+function getConfiguredAiProxyUrl(): string {
+  const envUrl =
+    typeof import.meta !== 'undefined' && typeof import.meta.env?.VITE_AI_PROXY_URL === 'string'
+      ? import.meta.env.VITE_AI_PROXY_URL.trim()
+      : '';
+  return envUrl || DEFAULT_AI_PROXY_URL;
+}
+
 export function isAiScanConfigured(): boolean {
-  return getConfiguredAiKey().length > 0;
+  return getConfiguredAiKey().length > 0 || getConfiguredAiProxyUrl().length > 0;
 }
 
 const EXTRACTION_PROMPT = [
@@ -212,8 +226,16 @@ export async function requestAiStructuredJson<T>(options: {
   emptyResultMessage?: string;
   invalidJsonMessage?: string;
 }): Promise<T> {
-  const key = (options.apiKey ?? getConfiguredAiKey()).trim();
-  if (!key) {
+  const hasExplicitKey = typeof options.apiKey === 'string';
+  const key = (hasExplicitKey ? options.apiKey! : getConfiguredAiKey()).trim();
+  const proxyUrl = getConfiguredAiProxyUrl();
+
+  if (hasExplicitKey && !key) {
+    throw new Error(
+      'AI image scanning key is missing or empty. Please upload a digital PDF or paste text below.'
+    );
+  }
+  if (!key && !proxyUrl) {
     throw new Error(
       'AI image scanning is not configured in this build. Please upload a digital PDF or paste text below.'
     );
@@ -241,7 +263,15 @@ export async function requestAiStructuredJson<T>(options: {
     },
   };
 
-  const targets = buildAiTargets(key);
+  const targets = key
+    ? buildAiTargets(key)
+    : [
+        {
+          url: proxyUrl,
+          headers: { 'Content-Type': 'application/json' },
+          model: 'proxy',
+        },
+      ];
   let lastResult: { status: number; json: unknown; detail?: string } | null = null;
   const blockedGateways = new Set<string>();
   const retriableStatuses = new Set([404, 408, 429, 500, 502, 503, 504]);
@@ -250,7 +280,9 @@ export async function requestAiStructuredJson<T>(options: {
     const target = targets[i];
     const gatewayHost = target.url.startsWith('https://aiplatform.')
       ? 'aiplatform'
-      : 'generativelanguage';
+      : target.url.startsWith('https://generativelanguage.')
+        ? 'generativelanguage'
+        : 'proxy';
     if (blockedGateways.has(gatewayHost)) {
       continue;
     }

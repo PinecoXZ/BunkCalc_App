@@ -1,4 +1,6 @@
 import React from 'react';
+import { Download, X } from 'reicon-react';
+import { GITHUB_RELEASES_LATEST_URL } from '../lib/constants';
 import { isSafeHttpsUrl, useUpdateStore } from '../store/useUpdateStore';
 
 export const UpdateBanner: React.FC = () => {
@@ -7,12 +9,13 @@ export const UpdateBanner: React.FC = () => {
   if (!isUpdateAvailable) return null;
 
   const handleDownload = async () => {
-    if (!apkUrl || !isSafeHttpsUrl(apkUrl)) return;
+    const targetUrl =
+      apkUrl && isSafeHttpsUrl(apkUrl) ? apkUrl : GITHUB_RELEASES_LATEST_URL;
     try {
       const { Browser } = await import('@capacitor/browser');
-      await Browser.open({ url: apkUrl });
+      await Browser.open({ url: targetUrl });
     } catch {
-      window.open(apkUrl, '_blank', 'noopener,noreferrer');
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -40,9 +43,7 @@ export const UpdateBanner: React.FC = () => {
           onClick={handleDownload}
           className="bg-slate-950 hover:bg-slate-900 text-amber-300 active:scale-95 px-3 py-1.5 rounded-xl font-black text-[11px] tracking-wider uppercase transition-all cursor-pointer shadow-md flex items-center gap-1.5"
         >
-          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
+          <Download size={14} weight="Filled" />
           <span>Update</span>
         </button>
         <button
@@ -50,9 +51,7 @@ export const UpdateBanner: React.FC = () => {
           aria-label="Dismiss update banner"
           className="p-1 hover:bg-black/10 rounded-lg text-slate-900 transition-colors cursor-pointer"
         >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-          </svg>
+          <X size={16} weight="Outline" />
         </button>
       </div>
     </div>

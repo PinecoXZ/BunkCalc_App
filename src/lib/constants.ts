@@ -11,4 +11,5 @@ export const GITHUB_RELEASES_ATOM_URL = 'https://github.com/PinecoXZ/BunkCalc_Ap
 
 // Vercel Fallback
 export const VERSION_JSON_URL = 'https://bunk-calc-web.vercel.app/version.json';
-export const DEFAULT_APK_DOWNLOAD_URL = 'https://bunk-calc-web.vercel.app/bunkcalc.apk';
+export const DEFAULT_APK_DOWNLOAD_URL = 'https://bunk-calc-web.vercel.app/api/download';
+export const DEFAULT_AI_PROXY_URL = 'https://bunk-calc-web.vercel.app/api/scan';

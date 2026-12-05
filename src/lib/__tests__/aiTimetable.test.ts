@@ -307,6 +307,52 @@ describe('aiTimetable', () => {
     expect(rateMsg).toMatch(/rate limit|quota/i);
     expect(rateMsg.toLowerCase()).not.toContain('gemini');
   });
+
+  it('routes requests through the keyless Vercel proxy when no client API key is bundled', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    sections: [
+                      {
+                        sectionName: 'Class Timetable',
+                        subjects: [
+                          {
+                            name: 'Networks',
+                            credits: 3,
+                            isLab: false,
+                            schedule: [{ day: 4, slot: '10:00' }],
+                          },
+                        ],
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await extractTimetableWithAi([
+      { mimeType: 'image/jpeg', base64Data: 'AAAA' },
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [calledUrl, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(calledUrl).toContain('/api/scan');
+    const hdrs = (init.headers || {}) as Record<string, string>;
+    expect(hdrs['x-goog-api-key']).toBeUndefined();
+    expect(res.sections[0].subjects[0].name).toBe('Networks');
+  });
 });
 
 describe('timetableExtractors validation & scanned-PDF threshold', () => {

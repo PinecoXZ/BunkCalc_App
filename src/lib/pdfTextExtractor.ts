@@ -23,6 +23,41 @@ function findSequence(
   return -1;
 }
 
+const MAX_INFLATED_STREAM_BYTES = 8 * 1024 * 1024;
+
+async function readStreamWithLimit(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('PDF stream exceeds maximum allowed size.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 async function inflateStreamBytes(
   compressed: Uint8Array,
   header: string
@@ -41,9 +76,11 @@ async function inflateStreamBytes(
       const stream = new Blob([copy]).stream().pipeThrough(
         new DecompressionStream(format)
       );
-      const buf = await new Response(stream).arrayBuffer();
-      return new Uint8Array(buf);
-    } catch {
+      return await readStreamWithLimit(stream, MAX_INFLATED_STREAM_BYTES);
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('exceeds maximum allowed size')) {
+        throw err;
+      }
       // Try alternate stream framing
     }
   }

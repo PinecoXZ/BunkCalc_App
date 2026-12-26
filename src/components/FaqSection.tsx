@@ -70,7 +70,7 @@ export const FaqSection: React.FC = () => {
             </button>
 
             {isOpen && (
-              <div className="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="px-4 pb-4 pt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed max-w-[65ch] animate-in fade-in slide-in-from-top-1 duration-150">
                 {item.answer}
               </div>
             )}

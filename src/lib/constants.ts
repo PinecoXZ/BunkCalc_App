@@ -1,5 +1,5 @@
-export const APP_VERSION_CODE = 15;
-export const APP_VERSION_NAME = '2.3.0';
+export const APP_VERSION_CODE = 16;
+export const APP_VERSION_NAME = '2.3.1';
 
 // GitHub Repository & Release Endpoints
 export const GITHUB_REPO_OWNER = 'PinecoXZ';

@@ -141,11 +141,18 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({
           </button>
         </div>
 
-        <a 
-          href="https://github.com/PinecoXZ/BunkCalc_App"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full p-4.5 flex justify-between items-center hover:bg-slate-500/5 transition-colors cursor-pointer"
+        <button
+          type="button"
+          onClick={async () => {
+            const url = 'https://github.com/PinecoXZ/BunkCalc_App';
+            try {
+              const { Browser } = await import('@capacitor/browser');
+              await Browser.open({ url });
+            } catch {
+              window.open(url, '_blank', 'noopener,noreferrer');
+            }
+          }}
+          className="w-full p-4.5 flex justify-between items-center hover:bg-slate-500/5 transition-colors cursor-pointer text-left"
         >
           <div className="flex items-center gap-3.5">
             <div className="w-10 h-10 rounded-2xl neu-inset flex items-center justify-center text-purple-500">
@@ -159,7 +166,7 @@ export const AboutSettings: React.FC<AboutSettingsProps> = ({
             </div>
           </div>
           <ThemedIcon name="chevronRight" size={16} className="text-slate-400 dark:text-slate-500" />
-        </a>
+        </button>
 
         <button 
           onClick={() => onOpenLegal({ title: 'Privacy Policy', type: 'privacy' })}

@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "2.3.0",
+  "versionCode": 16,
+  "versionName": "2.3.1",
   "apkUrl": "https://bunk-calc-web.vercel.app/api/download",
-  "changelog": "v2.3.0: Section QR & .bunkcalc timetable sharing with camera QR scanner, native Android home screen widgets, AI/PDF academic calendar holiday scanner, and 2-hour lab session consolidation."
+  "changelog": "v2.3.1: Silky GPU sliding bottom navbar, fixed HelpTooltip popovers & batch Undo, lab-weighted Weekly Trend with tap-to-inspect, Skip/Attend simulator, scroll restoration, security bounds, and R8 release shrinking."
 }

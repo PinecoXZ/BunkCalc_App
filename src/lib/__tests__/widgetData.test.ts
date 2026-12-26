@@ -63,4 +63,41 @@ describe('widgetData', () => {
     );
     expect(mockRefreshNativeWidgets).toHaveBeenCalledTimes(1);
   });
+
+  it('applies legacy unslotted records only to the first slot on multi-slot days', async () => {
+    const todayDay = new Date().getDay();
+    const todayDate = new Date();
+    const todayStr = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+    const subjects: Subject[] = [
+      {
+        id: 'sub-multi',
+        name: 'Operating Systems',
+        credits: 4,
+        threshold: 0.75,
+        isLab: false,
+        schedule: [
+          { day: todayDay, slot: '09:00' },
+          { day: todayDay, slot: '14:00' },
+        ],
+      },
+    ];
+    const records: AttendanceRecord[] = [
+      { id: 'legacy-1', subjectId: 'sub-multi', date: todayStr, status: 'present' },
+    ];
+    const settings: AppSettings = {
+      semesterEndDate: '2099-12-31',
+      globalThreshold: 0.75,
+      warningBuffer: 0.05,
+      notificationsEnabled: false,
+      reminderMinutesBefore: 10,
+      holidayMode: false,
+      hapticsEnabled: true,
+      theme: 'dark',
+    };
+
+    const snapshot = await syncWidgetData(subjects, records, settings);
+    expect(snapshot.todayClasses).toHaveLength(2);
+    expect(snapshot.todayClasses[0].status).toBe('present');
+    expect(snapshot.todayClasses[1].status).not.toBe('present');
+  });
 });

@@ -3,11 +3,12 @@ import type { AttendanceRecord } from '../lib/types';
 import { parseLocalDate } from '../lib/calculations';
 
 interface Props {
+  semesterStartDate?: string;
   semesterEndDate: string;
   records: AttendanceRecord[];
 }
 
-const SemesterProgress: React.FC<Props> = ({ semesterEndDate, records }) => {
+const SemesterProgress: React.FC<Props> = ({ semesterStartDate, semesterEndDate, records }) => {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -23,7 +24,13 @@ const SemesterProgress: React.FC<Props> = ({ semesterEndDate, records }) => {
     endDate.setHours(23, 59, 59, 999);
 
     let startDate = new Date();
-    if (records.length > 0) {
+    const cleanStartStr = semesterStartDate
+      ? (semesterStartDate.includes('T') ? semesterStartDate.split('T')[0] : semesterStartDate).trim()
+      : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanStartStr)) {
+      startDate = parseLocalDate(cleanStartStr);
+      startDate.setHours(0, 0, 0, 0);
+    } else if (records.length > 0) {
       const dates = records.map(r => parseLocalDate(r.date).getTime());
       startDate = new Date(Math.min(...dates));
     } else {
@@ -55,12 +62,12 @@ const SemesterProgress: React.FC<Props> = ({ semesterEndDate, records }) => {
       remainingWeeks,
       isFinished: today > endDate
     };
-  }, [semesterEndDate, records]);
+  }, [semesterStartDate, semesterEndDate, records]);
 
   if (!progress) return null;
 
   return (
-    <div className="neu-flat-sm rounded-2xl px-4 py-3 mb-5 anim-fade-scale">
+    <div className="neu-flat-sm rounded-2xl px-4 py-2.5 mb-3.5 anim-fade-scale">
       <div className="flex justify-between items-center mb-2">
         <div className="flex items-center gap-2">
           <span className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">Semester</span>

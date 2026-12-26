@@ -95,9 +95,49 @@ describe('Audit Fixes Verification', () => {
       expect(validatedSettings.biometricsEnabled).toBe(true);
       expect(validatedSettings.dailyScheduleDigest).toBe(true);
       expect(validatedSettings.dailyDigestTime).toBe('08:00');
-      expect(validatedSettings.theme).toBe('dracula');
+      expect(validatedSettings.theme).toBe('dark');
       expect(validatedSettings.themeAccent).toBe('purple');
       expect(validatedSettings.toneMode).toBe('meme');
+    });
+
+    it('accepts imported credits up to 10 and rejects values above 10 or names over 40 chars', () => {
+      const makePayload = (name: string, credits: number) => ({
+        subjects: [
+          {
+            id: 'sub-1',
+            name,
+            credits,
+            threshold: 0.75,
+            schedule: [{ day: 1, slot: '09:00' }],
+          },
+        ],
+        attendance: [],
+      });
+
+      expect(validateImportPayload(makePayload('Capstone Project', 8)).valid).toBe(true);
+      expect(validateImportPayload(makePayload('Capstone Project', 11)).valid).toBe(false);
+      expect(validateImportPayload(makePayload('A'.repeat(41), 3)).valid).toBe(false);
+    });
+
+    it('preserves valid semesterStartDate and ignores invalid ones', () => {
+      const makeSettingsPayload = (semesterStartDate: string) => ({
+        subjects: [],
+        attendance: [],
+        settings: {
+          semesterStartDate,
+          semesterEndDate: '2026-12-15',
+          globalThreshold: 0.75,
+          warningBuffer: 0.05,
+          notificationsEnabled: true,
+          reminderMinutesBefore: 15,
+          holidayMode: false,
+          hapticsEnabled: true,
+          theme: 'dark',
+        },
+      });
+
+      expect(validateImportPayload(makeSettingsPayload('2026-08-01')).data?.settings?.semesterStartDate).toBe('2026-08-01');
+      expect(validateImportPayload(makeSettingsPayload('2026-02-31')).data?.settings?.semesterStartDate).toBeUndefined();
     });
 
     it('rejects non-existent calendar dates like Feb 31 in attendance records and settings', () => {

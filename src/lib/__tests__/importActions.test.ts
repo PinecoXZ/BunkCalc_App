@@ -71,6 +71,47 @@ describe('importActions', () => {
     expect(res.subjects[1].schedule).toEqual([{ day: 4, slot: '14:00' }]);
   });
 
+  it('mergeSubjectLists keeps theory and lab separate even with same code and preserves slot metadata', () => {
+    const existing: Subject[] = [
+      mkSubject({
+        id: 't1',
+        name: 'DBMS',
+        code: 'CS302',
+        isLab: false,
+        schedule: [{ day: 1, slot: '09:00', room: 'R-101' }],
+      }),
+    ];
+    const incoming: Subject[] = [
+      mkSubject({
+        id: 't2',
+        name: 'DBMS',
+        code: 'CS302',
+        isLab: false,
+        schedule: [{ day: 3, slot: '10:00', room: 'R-202', faculty: 'Dr. Rao' }],
+      }),
+      mkSubject({
+        id: 'l1',
+        name: 'DBMS',
+        code: 'CS302',
+        isLab: true,
+        schedule: [{ day: 5, slot: '14:00', room: 'Lab-2' }],
+      }),
+    ];
+
+    const res = mergeSubjectLists(existing, incoming);
+    expect(res.subjects).toHaveLength(2);
+    expect(res.added).toBe(1);
+    expect(res.merged).toBe(1);
+    expect(res.subjects[0].isLab).toBe(false);
+    expect(res.subjects[0].schedule[1]).toEqual({
+      day: 3,
+      slot: '10:00',
+      room: 'R-202',
+      faculty: 'Dr. Rao',
+    });
+    expect(res.subjects[1].isLab).toBe(true);
+  });
+
   it('executeTimetableImport handles replace and merge strategies uniformly', async () => {
     const replaceAllSubjectsWithReset = vi.fn().mockResolvedValue(true);
     const mergeImportedSubjects = vi.fn().mockResolvedValue({ ok: true, added: 2, merged: 1 });

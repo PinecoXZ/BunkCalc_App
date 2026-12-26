@@ -328,7 +328,7 @@ export const calculateAttendanceStreak = (
         const scheduledSlots = sub.schedule.filter((slot) => Number(slot.day) === dayOfWeek);
         const markedSlots = new Set(subRecords.map((r) => r.slot).filter(Boolean));
         const missingSlots = scheduledSlots.filter((slot) => !markedSlots.has(slot.slot)).length;
-        if (missingSlots > 0 && subRecords.length < scheduledSlots.length) {
+        if (missingSlots > 0) {
           unmarkedCount += missingSlots;
         }
       }

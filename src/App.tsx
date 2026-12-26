@@ -80,6 +80,88 @@ function App() {
     type?: 'error' | 'alert' | 'success';
   } | null>(null);
 
+  const currentViewKey = selectedSubject
+    ? `subject:${selectedSubject.id}`
+    : showHistory
+      ? 'history'
+      : showCalendar
+        ? 'calendar'
+        : `tab:${activeTab}`;
+
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const currentViewKeyRef = useRef<string>(currentViewKey);
+  useEffect(() => {
+    currentViewKeyRef.current = currentViewKey;
+  }, [currentViewKey]);
+
+  const saveCurrentScroll = useCallback(() => {
+    scrollPositionsRef.current.set(currentViewKeyRef.current, window.scrollY);
+  }, []);
+
+  const navigateToTab = useCallback(
+    (tab: TabType) => {
+      if (tab === activeTab && !selectedSubject && !showHistory && !showCalendar) return;
+      saveCurrentScroll();
+      setSelectedSubject(null);
+      setShowHistory(false);
+      setShowCalendar(false);
+      setActiveTab(tab);
+    },
+    [activeTab, selectedSubject, showHistory, showCalendar, saveCurrentScroll]
+  );
+
+  const openSubject = useCallback(
+    (subject: Subject) => {
+      saveCurrentScroll();
+      setSelectedSubject(subject);
+    },
+    [saveCurrentScroll]
+  );
+
+  const closeSubject = useCallback(() => {
+    saveCurrentScroll();
+    setSelectedSubject(null);
+  }, [saveCurrentScroll]);
+
+  const openHistory = useCallback(() => {
+    saveCurrentScroll();
+    setShowHistory(true);
+  }, [saveCurrentScroll]);
+
+  const closeHistory = useCallback(() => {
+    saveCurrentScroll();
+    setShowHistory(false);
+  }, [saveCurrentScroll]);
+
+  const openCalendar = useCallback(() => {
+    saveCurrentScroll();
+    setShowCalendar(true);
+  }, [saveCurrentScroll]);
+
+  const closeCalendar = useCallback(() => {
+    saveCurrentScroll();
+    setShowCalendar(false);
+  }, [saveCurrentScroll]);
+
+  // Restore saved scroll position (or scroll to top for newly opened views) after view switch
+  useEffect(() => {
+    if (!dataReady || showSplash) return;
+    const targetY = scrollPositionsRef.current.get(currentViewKey) ?? 0;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+      raf2 = requestAnimationFrame(() => {
+        if (Math.abs(window.scrollY - targetY) > 2) {
+          window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [currentViewKey, dataReady, showSplash]);
+
   const navStateRef = useRef({
     showSplash,
     selectedSubject,
@@ -116,12 +198,16 @@ function App() {
           }
 
           if (state.selectedSubject) {
+            saveCurrentScroll();
             setSelectedSubject(null);
           } else if (state.showHistory) {
+            saveCurrentScroll();
             setShowHistory(false);
           } else if (state.showCalendar) {
+            saveCurrentScroll();
             setShowCalendar(false);
           } else if (state.activeTab !== 'dashboard') {
+            saveCurrentScroll();
             setActiveTab('dashboard');
           } else {
             CapApp.exitApp();
@@ -144,7 +230,7 @@ function App() {
       cancelled = true;
       backButtonListener?.remove().catch(() => {});
     };
-  }, []);
+  }, [saveCurrentScroll]);
 
   // ── Deep-link & shared section import listener (`bunkcalc://import?d=...`) ──
   useEffect(() => {
@@ -481,20 +567,22 @@ function App() {
             className="min-h-screen bg-[#eef1f7] dark:bg-[#0f1218] text-slate-800 dark:text-slate-100 transition-colors duration-300 pt-safe pb-24"
           >
             <UpdateBanner />
-            <Suspense fallback={<div className="p-6"><SkeletonLoader height="h-64" /></div>}>
-              {showOnboarding && subjects.length === 0 ? (
-                <OnboardingCarousel onComplete={() => setShowOnboarding(false)} />
-              ) : subjects.length === 0 ? (
-                <Setup />
-              ) : (
-                <>
-                  {renderMainContent()}
-                  {!selectedSubject && !showHistory && !showCalendar && (
-                    <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
-                  )}
-                </>
-              )}
-            </Suspense>
+            <div className="max-w-2xl mx-auto w-full">
+              <Suspense fallback={<div className="p-6"><SkeletonLoader height="h-64" /></div>}>
+                {showOnboarding && subjects.length === 0 ? (
+                  <OnboardingCarousel onComplete={() => setShowOnboarding(false)} />
+                ) : subjects.length === 0 ? (
+                  <Setup />
+                ) : (
+                  <>
+                    {renderMainContent()}
+                    {!selectedSubject && !showHistory && !showCalendar && (
+                      <BottomNav activeTab={activeTab} setActiveTab={navigateToTab} />
+                    )}
+                  </>
+                )}
+              </Suspense>
+            </div>
           </div>
         )}
 
@@ -603,30 +691,31 @@ function App() {
       return (
         <SubjectDetail
           subject={selectedSubject}
-          onBack={() => setSelectedSubject(null)}
+          onBack={closeSubject}
+          onOpenToday={() => navigateToTab('today')}
         />
       );
     }
 
     if (showHistory) {
-      return <GlobalHistory onBack={() => setShowHistory(false)} />;
+      return <GlobalHistory onBack={closeHistory} onOpenToday={() => navigateToTab('today')} />;
     }
 
     if (showCalendar) {
-      return <CalendarView onBack={() => setShowCalendar(false)} />;
+      return <CalendarView onBack={closeCalendar} />;
     }
 
     switch (activeTab) {
       case 'dashboard':
-        return <Home onSelectSubject={(s) => setSelectedSubject(s)} onOpenCalendar={() => setShowCalendar(true)} />;
+        return <Home onSelectSubject={openSubject} onOpenCalendar={openCalendar} />;
       case 'today':
         return <Today />;
       case 'stats':
-        return <Statistics onOpenHistory={() => setShowHistory(true)} />;
+        return <Statistics onOpenHistory={openHistory} onOpenToday={() => navigateToTab('today')} />;
       case 'settings':
         return <Settings />;
       default:
-        return <Home onSelectSubject={(s) => setSelectedSubject(s)} onOpenCalendar={() => setShowCalendar(true)} />;
+        return <Home onSelectSubject={openSubject} onOpenCalendar={openCalendar} />;
     }
   }
 }

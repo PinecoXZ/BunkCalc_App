@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Upload, X } from 'reicon-react';
+import { Check, DocumentCopy, Upload, X } from 'reicon-react';
 import type { Subject, AttendanceRecord, ShareCardTheme } from '../lib/types';
+import { calculateOverallStats, calculateSubjectStats } from '../lib/calculations';
+import { useSettings } from '../store/useSettings';
 import ShareCard from './ShareCard';
 import { shareAttendanceCard } from '../lib/shareCard';
 
@@ -20,25 +22,73 @@ const THEME_OPTIONS: Array<{ id: ShareCardTheme; label: string; description: str
 ];
 
 export const ShareModal: React.FC<Props> = ({ isOpen, onClose, subjects, records }) => {
+  const { settings } = useSettings();
   const [selectedTheme, setSelectedTheme] = useState<ShareCardTheme>('meme');
   const [isExporting, setIsExporting] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const exportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (exportTimerRef.current) clearTimeout(exportTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isExporting) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen, isExporting, onClose]);
+
+  const handleCopyTextSummary = async () => {
+    const overall = calculateOverallStats(
+      subjects,
+      records,
+      settings.semesterEndDate,
+      settings.holidays,
+      settings.globalThreshold
+    );
+    const lines = [
+      `BunkCalc Attendance Summary — Overall: ${overall.percentage}% (${overall.totalAttended}/${overall.totalClasses})`,
+      ...subjects.map((subj) => {
+        const s = calculateSubjectStats(
+          subj,
+          records,
+          settings.semesterEndDate,
+          settings.holidays,
+          settings.globalThreshold
+        );
+        const budget =
+          s.bunkBudget >= 0 ? `${s.bunkBudget} safe` : `need ${s.classesNeededToRecover}`;
+        return `• ${subj.name}${subj.isLab ? ' (Lab)' : ''}: ${s.attendancePct.toFixed(1)}% (${s.attendedCount}/${s.totalClasses}) — ${budget}`;
+      }),
+    ];
+    const summaryText = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      setCopiedSummary(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {
+      try {
+        const { Share } = await import('@capacitor/share');
+        await Share.share({ title: 'BunkCalc Attendance Summary', text: summaryText });
+      } catch {
+        setErrorMessage('Could not copy summary text on this device.');
+      }
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -70,7 +120,7 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, subjects, records
       aria-label="Share Attendance Card"
       className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto"
     >
-      <div className="neu-card rounded-3xl w-full max-w-md max-h-[95vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="bg-white dark:bg-[#161b24] border border-black/[0.08] dark:border-white/[0.1] shadow-2xl rounded-3xl w-full max-w-md max-h-[95vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
         <div className="p-4.5 border-b border-slate-200/50 dark:border-slate-800/60 flex justify-between items-center">
@@ -129,17 +179,20 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, subjects, records
         )}
 
         {/* Action Buttons */}
-        <div className="p-4 border-t border-slate-200/50 dark:border-slate-800/60 flex gap-3">
+        <div className="p-4 border-t border-slate-200/50 dark:border-slate-800/60 flex gap-2.5">
           <button
-            onClick={onClose}
-            className="flex-1 py-3.5 rounded-2xl neu-btn text-slate-700 dark:text-slate-300 font-bold text-xs uppercase tracking-wider"
+            type="button"
+            onClick={handleCopyTextSummary}
+            className="py-3.5 px-4 rounded-2xl neu-btn text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
-            Cancel
+            {copiedSummary ? <Check size={16} weight="Filled" className="text-emerald-500" /> : <DocumentCopy size={16} weight="Outline" />}
+            {copiedSummary ? 'Copied' : 'Copy Text'}
           </button>
           <button
+            type="button"
             onClick={handleShare}
             disabled={isExporting}
-            className="flex-1 py-3.5 rounded-2xl neu-btn-primary disabled:opacity-50 text-xs uppercase tracking-wider flex items-center justify-center gap-2"
+            className="flex-1 py-3.5 rounded-2xl neu-btn-primary disabled:opacity-50 text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
           >
             {isExporting ? (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>

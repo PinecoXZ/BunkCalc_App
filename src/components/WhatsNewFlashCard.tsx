@@ -63,6 +63,15 @@ export const WhatsNewFlashCard: React.FC<Props> = ({ isOpen, onClose }) => {
         <div className="p-5 overflow-y-auto flex-1 space-y-3.5 text-xs">
           <div className="neu-flat-sm p-3.5 rounded-2xl border border-emerald-500/25">
             <p className="font-bold text-emerald-600 dark:text-emerald-400 text-sm mb-1">
+              Smoothness, Fixes &amp; Analytics Polish (v2.3.1)
+            </p>
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              Rebuilt bottom navigation with a GPU-accelerated sliding pill, fixed HelpTooltip popovers across the app, working batch Undo for Mark All Present, lab-weighted Weekly Trend with tap-to-inspect details, Skip/Attend What-If simulator, scroll restoration, optional semester start date, plain-text summary sharing, stronger import/PDF safety limits, and R8-shrunk release builds.
+            </p>
+          </div>
+
+          <div className="neu-flat-sm p-3.5 rounded-2xl border border-blue-500/20">
+            <p className="font-bold text-blue-600 dark:text-blue-400 text-sm mb-1">
               Section Share QR, Widgets &amp; Calendar Scan (v2.3.0)
             </p>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">

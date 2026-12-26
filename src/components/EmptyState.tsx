@@ -4,6 +4,7 @@ interface Props {
   icon: 'history' | 'stats' | 'calendar';
   title: string;
   subtitle: string;
+  tip?: string;
   action?: {
     label: string;
     onClick: () => void;
@@ -69,11 +70,11 @@ const icons: Record<Props['icon'], React.ReactNode> = {
   ),
 };
 
-const EmptyState: React.FC<Props> = ({ icon, title, subtitle, action }) => {
+const EmptyState: React.FC<Props> = ({ icon, title, subtitle, tip, action }) => {
   return (
     <>
       <style>{floatKeyframes}</style>
-      <div className="flex flex-col items-center justify-center text-center py-20">
+      <div className="flex flex-col items-center justify-center text-center py-16 px-4">
         <div
           className="w-20 h-20 rounded-3xl neu-inset flex items-center justify-center mx-auto mb-6"
           style={{ animation: 'float 3s ease-in-out infinite' }}
@@ -83,9 +84,14 @@ const EmptyState: React.FC<Props> = ({ icon, title, subtitle, action }) => {
         <h3 className="text-lg font-black text-slate-800 dark:text-slate-200 mb-2">
           {title}
         </h3>
-        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed font-medium">
+        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[44ch] mx-auto leading-relaxed font-medium">
           {subtitle}
         </p>
+        {tip && (
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 max-w-[44ch] mx-auto leading-relaxed mt-2.5">
+            {tip}
+          </p>
+        )}
         {action && (
           <button
             type="button"

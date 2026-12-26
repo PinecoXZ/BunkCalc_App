@@ -13,9 +13,10 @@ const ShareModal = lazy(() => import('../components/ShareModal'));
 
 interface Props {
   onOpenHistory: () => void;
+  onOpenToday?: () => void;
 }
 
-const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
+const Statistics: React.FC<Props> = ({ onOpenHistory, onOpenToday }) => {
   const { subjects } = useSubjects();
   const { records } = useAttendance();
   const { settings } = useSettings();
@@ -85,7 +86,9 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
         <EmptyState 
           icon="stats"
           title="No Data Yet"
-          subtitle="Start marking your attendance on the Today tab. Your stats and projections will appear here once you have some records."
+          subtitle="Start marking your attendance on the Today tab. Your stats, streaks, and bunk projections will appear here automatically."
+          tip="Tip: Joined mid-semester? Open any subject card on Dashboard and enter past Attended / Missed counts."
+          action={onOpenToday ? { label: 'Go to Today', onClick: onOpenToday } : undefined}
         />
       </div>
     );
@@ -149,7 +152,7 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
         </p>
       </div>
 
-      <WeeklyChart records={records} threshold={settings.globalThreshold} />
+      <WeeklyChart records={records} subjects={subjects} threshold={settings.globalThreshold} />
 
       {/* Projections Card */}
       <section className="mb-8">
@@ -164,7 +167,7 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
                 Semester Buffer
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium max-w-[65ch]">
               Based on your {subjects.length} subjects, you can skip a total of 
               <span className="text-slate-900 dark:text-white font-extrabold px-1">
                 {totalSafeBunks}
@@ -184,7 +187,7 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
                   Internal Honors
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium max-w-[65ch]">
                 To reach {Math.round(settings.targetThreshold * 100)}% for internal grading marks, your current aggregate attendance is{' '}
                 <span className={`font-black ${overallPct >= settings.targetThreshold * 100 ? 'text-emerald-500' : 'text-amber-500'}`}>
                   {overallPct.toFixed(1)}%
@@ -195,7 +198,7 @@ const Statistics: React.FC<Props> = ({ onOpenHistory }) => {
           
           <div className="pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
             <p className="text-sm font-extrabold text-slate-900 dark:text-white mb-1.5">'Perfect Attendance' Ceiling</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium max-w-[65ch]">
               If you attend every single class from today until {settings.semesterEndDate ? parseLocalDate(settings.semesterEndDate).toLocaleDateString() : 'semester end'}, 
               your attendance will peak at <span className="text-blue-600 dark:text-blue-400 font-black">~{overallPeakPct.toFixed(1)}%</span>.
             </p>

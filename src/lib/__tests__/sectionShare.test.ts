@@ -84,5 +84,11 @@ describe('sectionShare codec', () => {
 
     await expect(decodeSectionShareInput('BUNK1:not_valid_base64!!')).rejects.toThrow();
     await expect(decodeSectionShareInput('random text')).rejects.toThrow();
+    await expect(
+      decodeSectionShareInput('{"type":"bunkcalc-section","subjects":[],"__proto__":{"polluted":true}}')
+    ).rejects.toThrow(/unsafe/i);
+    await expect(decodeSectionShareInput('{' + 'a'.repeat(1024 * 1024 + 10) + '}')).rejects.toThrow(
+      /maximum allowed size/i
+    );
   });
 });

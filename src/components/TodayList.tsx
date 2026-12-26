@@ -414,7 +414,9 @@ const TodayList: React.FC<TodayListProps> = ({ onStartNewSemester }) => {
           </svg>
         </div>
         <p className="text-slate-700 dark:text-slate-300 font-bold text-base">No classes scheduled for today.</p>
-        <p className="text-slate-400 dark:text-slate-500 text-xs mt-1 font-medium">Check your dashboard or timetable to view other days.</p>
+        <p className="text-slate-400 dark:text-slate-500 text-xs mt-1.5 font-medium max-w-[44ch] mx-auto leading-relaxed">
+          Enjoy your free day! You can check other days in the Dashboard timetable, or edit a subject to add a class slot for {new Date().toLocaleDateString(undefined, { weekday: 'long' })}s.
+        </p>
       </div>
     );
   }

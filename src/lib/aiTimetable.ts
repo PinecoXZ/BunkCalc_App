@@ -44,7 +44,7 @@ export function resolveAiEndpoint(
     };
   }
   return {
-    url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+    url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     headers: baseHeaders,
   };
 }
@@ -62,7 +62,7 @@ function buildAiTargets(apiKey: string): Array<{
     targets.push({ ...primary, model });
     if (key.startsWith('AQ.')) {
       targets.push({
-        url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         headers: primary.headers,
         model,
       });
@@ -276,13 +276,16 @@ export async function requestAiStructuredJson<T>(options: {
   const blockedGateways = new Set<string>();
   const retriableStatuses = new Set([404, 408, 429, 500, 502, 503, 504]);
 
-  for (let i = 0; i < targets.length; i++) {
-    const target = targets[i];
-    const gatewayHost = target.url.startsWith('https://aiplatform.')
+  const resolveGatewayHost = (url: string): string =>
+    url.startsWith('https://aiplatform.')
       ? 'aiplatform'
-      : target.url.startsWith('https://generativelanguage.')
+      : url.startsWith('https://generativelanguage.')
         ? 'generativelanguage'
         : 'proxy';
+
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i];
+    const gatewayHost = resolveGatewayHost(target.url);
     if (blockedGateways.has(gatewayHost)) {
       continue;
     }
@@ -305,12 +308,7 @@ export async function requestAiStructuredJson<T>(options: {
         }
         const hasAnotherGatewayOrModel = targets
           .slice(i + 1)
-          .some((t) => {
-            const host = t.url.startsWith('https://aiplatform.')
-              ? 'aiplatform'
-              : 'generativelanguage';
-            return !blockedGateways.has(host);
-          });
+          .some((t) => !blockedGateways.has(resolveGatewayHost(t.url)));
         if (hasAnotherGatewayOrModel && (targets[i + 1]?.model === target.model || !blockedGateways.has(gatewayHost))) {
           // For same-model gateway retry OR per-model permission restrictions
           continue;
@@ -318,7 +316,7 @@ export async function requestAiStructuredJson<T>(options: {
         break;
       }
 
-      if (retriableStatuses.has(res.status) || res.status === 400) {
+      if (retriableStatuses.has(res.status)) {
         continue;
       }
       break;

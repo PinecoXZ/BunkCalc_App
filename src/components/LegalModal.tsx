@@ -10,11 +10,16 @@ interface Props {
 
 const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [onClose]);
 
   return (
@@ -35,7 +40,8 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
         </button>
       </header>
       
-      <div className="flex-1 overflow-y-auto p-6 text-slate-600 dark:text-slate-300 text-sm leading-relaxed space-y-6">
+      <div className="flex-1 overflow-y-auto p-6 text-slate-600 dark:text-slate-300 text-sm leading-relaxed">
+        <div className="max-w-[65ch] mx-auto space-y-6">
         {type === 'privacy' ? (
           <>
             <p className="text-slate-500 dark:text-slate-400 text-xs italic">
@@ -236,6 +242,7 @@ const LegalModal: React.FC<Props> = ({ title, type, onClose }) => {
           <a href="https://github.com/PinecoXZ" target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
             PinecoXZ
           </a>
+        </div>
         </div>
       </div>
     </div>

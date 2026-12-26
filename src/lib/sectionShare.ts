@@ -1,11 +1,14 @@
 import { sanitizeExtractedResult } from './timetableParser';
 import type { ExtractedSubjectDraft, ExtractedTimetableResult } from './timetableTypes';
 import type { Subject } from './types';
-import { sanitizeName } from './validation';
+import { hasPrototypePollution, sanitizeName } from './validation';
 
 const BUNK_COMPRESSED_PREFIX = 'BUNK1:';
 const BUNK_RAW_PREFIX = 'BUNK0:';
 const SHARE_FILE_TYPE = 'bunkcalc-section';
+const MAX_SHARE_PAYLOAD_BYTES = 512 * 1024;
+const MAX_SHARED_SUBJECTS = 100;
+const MAX_SLOTS_PER_SUBJECT = 50;
 
 interface CompactCourseV1 {
   n: string;
@@ -76,6 +79,39 @@ async function compressRawDeflate(input: Uint8Array): Promise<Uint8Array | null>
   }
 }
 
+async function readStreamWithLimit(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('Section share payload exceeds maximum allowed size.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 async function decompressRawDeflate(compressed: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('This device does not support compressed section links.');
@@ -85,8 +121,7 @@ async function decompressRawDeflate(compressed: Uint8Array): Promise<Uint8Array>
   const stream = new Blob([copy]).stream().pipeThrough(
     new DecompressionStream('deflate-raw')
   );
-  const buf = await new Response(stream).arrayBuffer();
-  return new Uint8Array(buf);
+  return readStreamWithLimit(stream, MAX_SHARE_PAYLOAD_BYTES);
 }
 
 function toCompactEnvelope(subjects: Subject[], sectionName?: string): CompactEnvelopeV1 {
@@ -220,6 +255,9 @@ export async function decodeSectionShareInput(
   if (!trimmed) {
     throw new Error('Empty section share payload.');
   }
+  if (trimmed.length > MAX_SHARE_PAYLOAD_BYTES * 2) {
+    throw new Error('Section share payload exceeds maximum allowed size.');
+  }
 
   // Handle .bunkcalc JSON file envelope directly
   if (trimmed.startsWith('{')) {
@@ -229,8 +267,14 @@ export async function decodeSectionShareInput(
     } catch {
       throw new Error('Invalid .bunkcalc timetable file JSON.');
     }
+    if (hasPrototypePollution(json)) {
+      throw new Error('Unsafe section share payload rejected.');
+    }
     if (json.type !== SHARE_FILE_TYPE || !Array.isArray(json.subjects)) {
       throw new Error('Not a valid BunkCalc section share file.');
+    }
+    if (json.subjects.length > MAX_SHARED_SUBJECTS) {
+      throw new Error('Shared timetable exceeds maximum subject count.');
     }
     const drafts: ExtractedSubjectDraft[] = json.subjects.map((sub, idx) => ({
       id: `share-${idx}`,
@@ -241,7 +285,7 @@ export async function decodeSectionShareInput(
       room: typeof sub.room === 'string' ? sub.room : undefined,
       faculty: typeof sub.faculty === 'string' ? sub.faculty : undefined,
       schedule: Array.isArray(sub.schedule)
-        ? sub.schedule.map((sl) => ({
+        ? sub.schedule.slice(0, MAX_SLOTS_PER_SUBJECT).map((sl) => ({
             day: Number(sl.day),
             slot: String(sl.slot ?? ''),
             room: typeof sl.room === 'string' ? sl.room : undefined,
@@ -261,6 +305,9 @@ export async function decodeSectionShareInput(
     jsonBytes = await decompressRawDeflate(rawBytes);
   } else if (token.startsWith(BUNK_RAW_PREFIX)) {
     jsonBytes = base64UrlToBytes(token.slice(BUNK_RAW_PREFIX.length));
+    if (jsonBytes.byteLength > MAX_SHARE_PAYLOAD_BYTES) {
+      throw new Error('Section share payload exceeds maximum allowed size.');
+    }
   } else {
     throw new Error('Unrecognized BunkCalc section share code.');
   }
@@ -272,8 +319,14 @@ export async function decodeSectionShareInput(
     throw new Error('Corrupted section timetable data.');
   }
 
+  if (hasPrototypePollution(compact)) {
+    throw new Error('Unsafe section share payload rejected.');
+  }
   if (compact.v !== 1 || !Array.isArray(compact.c)) {
     throw new Error('Unsupported section share format version.');
+  }
+  if (compact.c.length > MAX_SHARED_SUBJECTS) {
+    throw new Error('Shared timetable exceeds maximum subject count.');
   }
 
   const drafts: ExtractedSubjectDraft[] = compact.c.map((course, idx) => ({
@@ -285,7 +338,7 @@ export async function decodeSectionShareInput(
     room: course.r,
     faculty: course.f,
     schedule: Array.isArray(course.k)
-      ? course.k.map((tuple) => ({
+      ? course.k.slice(0, MAX_SLOTS_PER_SUBJECT).map((tuple) => ({
           day: Number(tuple[0]),
           slot: String(tuple[1] ?? ''),
           room: tuple[2] ?? course.r,

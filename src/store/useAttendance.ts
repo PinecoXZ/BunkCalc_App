@@ -6,10 +6,14 @@ import { syncNotificationsAndWidgets } from './syncHelpers';
 import { useSubjects } from './useSubjects';
 import { useSettings } from './useSettings';
 
-interface LastAction {
+interface ActionEntry {
   record: AttendanceRecord;
-  previousRecord: AttendanceRecord | null; // null if no prior record for that subject+date
+  previousRecord: AttendanceRecord | null; // null if no prior record for that subject+date+slot
 }
+
+type LastAction =
+  | { type: 'single'; record: AttendanceRecord; previousRecord: AttendanceRecord | null }
+  | { type: 'batch'; entries: ActionEntry[] };
 
 interface AttendanceState {
   records: AttendanceRecord[];
@@ -23,7 +27,7 @@ interface AttendanceState {
   undoLastAction: () => Promise<void>;
   clearLastAction: () => void;
   loadRecords: () => Promise<void>;
-  deleteRecordsForSubject: (subjectId: string) => Promise<void>;
+  deleteRecordsForSubject: (subjectId: string) => Promise<boolean>;
   clearAllRecords: () => Promise<boolean>;
 }
 
@@ -48,8 +52,9 @@ async function persistRecords(
 }
 
 const matchesRecordTarget = (existing: AttendanceRecord, target: AttendanceRecord): boolean => {
+  if (existing.id === target.id) return true;
   if (existing.subjectId !== target.subjectId || existing.date !== target.date) return false;
-  if (!target.slot || !existing.slot) return true;
+  if (!target.slot && !existing.slot) return true;
   return existing.slot === target.slot;
 };
 
@@ -71,7 +76,7 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       newRecords = [...filtered, record];
       return { 
         records: newRecords,
-        lastAction: { record, previousRecord },
+        lastAction: { type: 'single', record, previousRecord },
         storageError: null,
       };
     });
@@ -112,13 +117,17 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
 
     set((state) => {
       oldRecords = state.records;
+      const entries: ActionEntry[] = newEntries.map((entry) => ({
+        record: entry,
+        previousRecord: oldRecords.find(r => matchesRecordTarget(r, entry)) || null,
+      }));
       const remaining = oldRecords.filter(
         r => !newEntries.some(entry => matchesRecordTarget(r, entry))
       );
       updatedRecords = [...remaining, ...newEntries];
       return {
         records: updatedRecords,
-        lastAction: null,
+        lastAction: { type: 'batch', entries },
         storageError: null,
       };
     });
@@ -168,7 +177,7 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       newRecords = oldRecords.filter((r) => r.id !== id);
       return { 
         records: newRecords,
-        lastAction: record ? { record, previousRecord: record } : null,
+        lastAction: record ? { type: 'single', record, previousRecord: record } : null,
         storageError: null,
       };
     });
@@ -234,15 +243,23 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
     if (!lastAction) return;
 
     const previousState = { records: get().records, lastAction };
-    const { record, previousRecord } = lastAction;
+    const entries: ActionEntry[] =
+      lastAction.type === 'batch'
+        ? lastAction.entries
+        : [{ record: lastAction.record, previousRecord: lastAction.previousRecord }];
+
     let oldRecords: AttendanceRecord[] = [];
     let newRecords: AttendanceRecord[] = [];
 
     set((state) => {
       oldRecords = state.records;
-      newRecords = oldRecords.filter(r => !matchesRecordTarget(r, record));
-      if (previousRecord) {
-        newRecords = [...newRecords, previousRecord];
+      newRecords = oldRecords.filter(
+        (r) => !entries.some((entry) => matchesRecordTarget(r, entry.record))
+      );
+      for (const entry of entries) {
+        if (entry.previousRecord) {
+          newRecords.push(entry.previousRecord);
+        }
       }
       return { records: newRecords, lastAction: null, storageError: null };
     });
@@ -258,13 +275,24 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
     const allSubjects = useSubjects.getState().subjects;
     const settings = useSettings.getState().settings;
 
-    // Sync threshold alerts after undo
-    const subject = allSubjects.find(s => s.id === record.subjectId);
-    if (subject) {
-      try {
-        await handleAttendanceAlerts(subject, oldRecords, newRecords, settings, record.slot);
-      } catch (err) {
-        console.warn('Failed to handle undo alerts:', err);
+    // Sync threshold alerts after undo (deduped per subject for batch undo)
+    const alertedSubjects = new Set<string>();
+    for (const entry of entries) {
+      if (alertedSubjects.has(entry.record.subjectId)) continue;
+      alertedSubjects.add(entry.record.subjectId);
+      const subject = allSubjects.find((s) => s.id === entry.record.subjectId);
+      if (subject) {
+        try {
+          await handleAttendanceAlerts(
+            subject,
+            oldRecords,
+            newRecords,
+            settings,
+            lastAction.type === 'batch' ? undefined : entry.record.slot
+          );
+        } catch (err) {
+          console.warn('Failed to handle undo alerts:', err);
+        }
       }
     }
 
@@ -281,7 +309,7 @@ export const useAttendance = create<AttendanceState>((set, get) => ({
       storageError: null,
     }));
     const newRecords = get().records;
-    await persistRecords(
+    return persistRecords(
       newRecords,
       previousState,
       'Failed to delete subject records from device storage.',

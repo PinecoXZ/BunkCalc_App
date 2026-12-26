@@ -21,8 +21,8 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
   classesNeededTotal = 0,
   totalClasses = 0,
   totalAttended = 0,
-  size = 180,
-  strokeWidth = 14,
+  size = 156,
+  strokeWidth = 12,
   label = "Overall Health",
   showDetails = true,
   isSemesterEnded = false,
@@ -61,7 +61,7 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
   const innerDiscSize = size - strokeWidth * 2 - 12;
 
   return (
-    <div className="neu-card rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-center transition-all anim-fade-scale">
+    <div className="neu-card rounded-3xl p-4 sm:p-5 flex flex-col items-center justify-center transition-all anim-fade-scale">
       <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
         {/* Glow background effect */}
         <div 
@@ -110,15 +110,15 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
       </div>
 
       {showDetails && (
-        <div className="mt-5 w-full flex flex-col items-center gap-3">
+        <div className="mt-4 w-full flex flex-col items-center gap-2.5">
           <div className={`neu-flat-sm px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wider ${badgeText}`}>
             {statusText}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 w-full mt-1">
+          <div className="grid grid-cols-2 gap-2.5 w-full mt-0.5">
             {isSemesterEnded ? (
               <>
-                <div className="neu-inset p-3.5 rounded-2xl text-center">
+                <div className="neu-inset p-3 rounded-2xl text-center">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     Classes Logged
                   </span>
@@ -127,7 +127,7 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
                   </span>
                 </div>
 
-                <div className="neu-inset p-3.5 rounded-2xl text-center">
+                <div className="neu-inset p-3 rounded-2xl text-center">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     {thresholdPct}% Target
                   </span>
@@ -138,22 +138,42 @@ export const BunkMeter: React.FC<BunkMeterProps> = ({
               </>
             ) : (
               <>
-                <div className="neu-inset p-3.5 rounded-2xl text-center">
+                <div className="neu-inset p-3 rounded-2xl text-center">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    Safe Bunk Pool
+                    {safeBunksTotal > 0 && percentage < thresholdPct
+                      ? 'Future Buffer'
+                      : 'Safe Bunk Pool'}
                   </span>
-                  <span className={`text-xl font-black ${safeBunksTotal >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                  <span
+                    className={`text-xl font-black tabular-nums ${
+                      safeBunksTotal > 0 && percentage < thresholdPct
+                        ? 'text-amber-500'
+                        : safeBunksTotal >= 0
+                          ? 'text-emerald-500'
+                          : 'text-rose-500'
+                    }`}
+                  >
                     {safeBunksTotal >= 0 ? `+${safeBunksTotal}` : safeBunksTotal}
                   </span>
+                  {safeBunksTotal > 0 && percentage < thresholdPct && (
+                    <span className="block text-[9px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">
+                      if future classes attended
+                    </span>
+                  )}
                 </div>
 
-                <div className="neu-inset p-3.5 rounded-2xl text-center">
+                <div className="neu-inset p-3 rounded-2xl text-center">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     {classesNeededTotal > 0 ? 'Must Attend' : 'Classes Logged'}
                   </span>
-                  <span className={`text-xl font-black ${classesNeededTotal > 0 ? 'text-amber-500' : 'text-blue-500'}`}>
+                  <span className={`text-xl font-black tabular-nums ${classesNeededTotal > 0 ? 'text-rose-500' : 'text-blue-500'}`}>
                     {classesNeededTotal > 0 ? `${classesNeededTotal} req` : `${totalAttended}/${totalClasses}`}
                   </span>
+                  {classesNeededTotal > 0 && (
+                    <span className="block text-[9px] font-semibold text-slate-400 dark:text-slate-500 mt-0.5">
+                      {totalAttended}/{totalClasses} attended
+                    </span>
+                  )}
                 </div>
               </>
             )}

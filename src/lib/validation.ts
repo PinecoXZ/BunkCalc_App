@@ -47,7 +47,7 @@ export function validateArchiveName(name: string): { valid: boolean; error?: str
   return { valid: true };
 }
 
-function hasPrototypePollution(obj: unknown): boolean {
+export function hasPrototypePollution(obj: unknown): boolean {
   if (obj === null || typeof obj !== 'object') {
     return false;
   }
@@ -116,7 +116,7 @@ function validateSubject(sub: unknown): { valid: boolean; data?: Subject } {
   const sanitizedName = sanitizeName(s.name);
   if (!sanitizedName || sanitizedName.length > 40) return { valid: false };
   
-  if (!isNumber(s.credits) || s.credits < 1 || s.credits > 5) return { valid: false };
+  if (!isNumber(s.credits) || s.credits < 1 || s.credits > 10) return { valid: false };
   if (!isNumber(s.threshold) || s.threshold < 0 || s.threshold > 1) return { valid: false };
   
   if (!Array.isArray(s.schedule)) return { valid: false };
@@ -189,13 +189,19 @@ function validateSettings(set: unknown): { valid: boolean; data?: AppSettings } 
   if (!isBoolean(s.holidayMode)) return { valid: false };
   if (!isBoolean(s.hapticsEnabled)) return { valid: false };
   
-  const validThemes = ['light', 'dark', 'dracula', 'cyberpunk', 'nord', 'forest', 'system'];
-  const theme = s.theme === 'oled' ? 'dark' : (validThemes.includes(s.theme as string) ? s.theme : 'system');
+  const legacyDarkThemes = new Set(['oled', 'dracula', 'cyberpunk', 'nord', 'forest']);
+  const theme =
+    typeof s.theme === 'string' && legacyDarkThemes.has(s.theme)
+      ? 'dark'
+      : s.theme === 'light' || s.theme === 'dark' || s.theme === 'system'
+        ? s.theme
+        : 'system';
 
   const validAccents = ['blue', 'purple', 'emerald', 'amber', 'rose'];
   const themeAccent = validAccents.includes(s.themeAccent as string) ? (s.themeAccent as AppSettings['themeAccent']) : 'blue';
   
   const result: AppSettings = {
+    semesterStartDate: undefined,
     semesterEndDate: isString(s.semesterEndDate) ? s.semesterEndDate : '',
     globalThreshold: s.globalThreshold,
     warningBuffer: s.warningBuffer,
@@ -217,6 +223,16 @@ function validateSettings(set: unknown): { valid: boolean; data?: AppSettings } 
     toneMode: s.toneMode === 'meme' ? 'meme' : 'standard',
     autoUpdateCheck: typeof s.autoUpdateCheck === 'boolean' ? s.autoUpdateCheck : true,
   };
+
+  if (s.semesterStartDate !== undefined && isString(s.semesterStartDate)) {
+    const trimmedStart = s.semesterStartDate.trim();
+    if (trimmedStart !== '') {
+      const startPart = trimmedStart.split('T')[0];
+      if (isValidISODate(startPart)) {
+        result.semesterStartDate = startPart;
+      }
+    }
+  }
 
   if (s.semesterEndDate !== undefined) {
     if (!isString(s.semesterEndDate)) return { valid: false };

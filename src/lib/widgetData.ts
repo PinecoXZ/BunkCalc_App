@@ -47,7 +47,7 @@ const calculateWidgetData = (
     subjects.forEach((sub) => {
       const { schedule: cleanSchedule } = collapseConsecutiveLabSlots(sub.schedule || [], sub.isLab);
       const matchingSlots = cleanSchedule.filter(slot => Number(slot.day) === currentDay);
-    matchingSlots.forEach(slot => {
+    matchingSlots.forEach((slot, slotIdx) => {
       const [h, m] = slot.slot.split(':').map(Number);
       const slotTimeVal = (h || 0) * 60 + (m || 0);
       const durationMin = sub.isLab ? 120 : 60;
@@ -55,7 +55,7 @@ const calculateWidgetData = (
 
       const record =
         todayRecords.find(r => r.subjectId === sub.id && r.slot === slot.slot) ??
-        todayRecords.find(r => r.subjectId === sub.id && !r.slot);
+        (slotIdx === 0 ? todayRecords.find(r => r.subjectId === sub.id && !r.slot) : undefined);
       let status: WidgetClassItem['status'] = 'upcoming';
 
       if (record) {

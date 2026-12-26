@@ -78,7 +78,12 @@ export const SubjectSettings: React.FC<SubjectSettingsProps> = ({
 
       <div className="space-y-3">
         {subjects.length === 0 ? (
-          <p className="text-center text-xs text-slate-400 py-6 italic font-medium">No enrolled subjects found.</p>
+          <div className="text-center py-8 px-4 space-y-1.5">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No enrolled subjects yet</p>
+            <p className="text-[11px] text-slate-400 max-w-[44ch] mx-auto leading-relaxed">
+              Tap Import Timetable above to scan a PDF/photo or QR code, or add subjects manually from the Dashboard.
+            </p>
+          </div>
         ) : (
           subjects.map((subject) => (
             <div key={subject.id} className="neu-flat-sm rounded-3xl p-4.5 flex justify-between items-center">

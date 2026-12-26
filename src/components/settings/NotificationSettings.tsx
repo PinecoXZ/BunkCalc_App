@@ -64,7 +64,13 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({
           <button 
             role="switch"
             aria-checked={Boolean(settings.notificationsEnabled)}
-            onClick={() => setSettings({ ...settings, notificationsEnabled: !settings.notificationsEnabled })}
+            onClick={async () => {
+              const nextEnabled = !settings.notificationsEnabled;
+              if (nextEnabled) {
+                await ensureNotificationPermission();
+              }
+              setSettings({ ...settings, notificationsEnabled: nextEnabled });
+            }}
             className={`w-12 h-6 rounded-full transition-all relative neu-inset cursor-pointer ${settings.notificationsEnabled ? 'bg-blue-500/20' : ''}`}
             aria-label="Toggle Push Notifications"
           >

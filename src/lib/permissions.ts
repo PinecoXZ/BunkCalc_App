@@ -1,6 +1,24 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 /**
+ * Checks whether notification permission is already granted without prompting the user.
+ */
+export async function hasNotificationPermission(): Promise<boolean> {
+  try {
+    if (!LocalNotifications) {
+      return false;
+    }
+    const check = await LocalNotifications.checkPermissions();
+    return check.display === 'granted';
+  } catch {
+    if (typeof Notification !== 'undefined') {
+      return Notification.permission === 'granted';
+    }
+    return false;
+  }
+}
+
+/**
  * Gracefully checks and requests notification permission using the Capacitor LocalNotifications plugin.
  * Safe to call on web and across different native platforms.
  * 

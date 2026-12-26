@@ -384,6 +384,22 @@ describe('BunkCalc Calculation Engine (TRD §3)', () => {
 
       expect(calculateAttendanceStreak(records, [subject])).toBe(2);
     });
+
+    it('breaks streak when a stale slot record masks a missing scheduled slot', () => {
+      const subject = createSubject({
+        schedule: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, slot: '10:00' })),
+      });
+
+      const day0 = formatDate(0);
+      const day1 = formatDate(1);
+      const records: AttendanceRecord[] = [
+        { id: 'today', subjectId: subject.id, date: day0.dateStr, slot: '10:00', status: 'present' },
+        // Stale slot from an old timetable (12:00 instead of 10:00) on yesterday
+        { id: 'stale', subjectId: subject.id, date: day1.dateStr, slot: '12:00', status: 'present' },
+      ];
+
+      expect(calculateAttendanceStreak(records, [subject])).toBe(1);
+    });
   });
 
   describe('Global Threshold Fallback & Recovery Invariants', () => {

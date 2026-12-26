@@ -488,7 +488,7 @@ export function sanitizeExtractedResult(
     const bySubject = new Map<string, ExtractedSubjectDraft>();
 
     for (const subj of sec.subjects) {
-      const cleanName = sanitizeName(subj.name);
+      const cleanName = sanitizeName(subj.name).slice(0, 40).trim();
       if (!cleanName || cleanName.length < 2 || NOISE_RE.test(cleanName)) continue;
 
       const validSlots: ExtractedSlotDraft[] = [];

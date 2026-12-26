@@ -163,4 +163,14 @@ describe('useSubjects', () => {
     expect(mocks.cancelAllNotifications).toHaveBeenCalled();
     expect(mocks.syncNotificationsAndWidgets).toHaveBeenCalled();
   });
+
+  it('deleteSubject rolls back subject when deleteRecordsForSubject fails', async () => {
+    mocks.deleteRecordsForSubject.mockResolvedValueOnce(false);
+
+    await useSubjects.getState().deleteSubject('existing-1');
+
+    expect(useSubjects.getState().subjects).toEqual([baseSubject]);
+    expect(useSubjects.getState().storageError).toContain('attendance records');
+    expect(mocks.cancelSubjectNotifications).not.toHaveBeenCalled();
+  });
 });

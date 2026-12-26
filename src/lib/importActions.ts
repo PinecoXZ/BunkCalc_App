@@ -1,6 +1,16 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Holiday, Subject } from './types';
 import { normalizeSubjectSchedule } from './scheduleUtils';
+import { sanitizeName } from './validation';
+
+const MAX_SUBJECT_NAME_LEN = 40;
+
+const clampCredits = (credits?: number, isLab?: boolean): number => {
+  if (typeof credits === 'number' && Number.isFinite(credits)) {
+    return Math.min(10, Math.max(1, Math.round(credits)));
+  }
+  return isLab ? 1 : 3;
+};
 
 export interface MergeSubjectsResult {
   subjects: Subject[];
@@ -10,7 +20,8 @@ export interface MergeSubjectsResult {
 
 /**
  * Merges imported timetable subjects into an existing list by case-insensitive
- * subject name or course code, appending only unique schedule slots and syncing metadata.
+ * subject name or course code (keeping theory and lab courses separate),
+ * appending only unique schedule slots with metadata and syncing course fields.
  */
 export function mergeSubjectLists(
   existing: Subject[],
@@ -24,11 +35,13 @@ export function mergeSubjectLists(
   let added = 0;
 
   for (const candidate of imported) {
-    const cleanName = candidate.name.trim();
+    const cleanName = sanitizeName(candidate.name).slice(0, MAX_SUBJECT_NAME_LEN).trim();
     if (!cleanName) continue;
     const candidateName = cleanName.toLowerCase();
     const candidateCode = candidate.code?.trim().toLowerCase();
+    const candidateIsLab = Boolean(candidate.isLab);
     const match = nextSubjects.find((item) => {
+      if (Boolean(item.isLab) !== candidateIsLab) return false;
       if (item.name.trim().toLowerCase() === candidateName) return true;
       if (candidateCode && item.code?.trim().toLowerCase() === candidateCode) return true;
       return false;
@@ -46,24 +59,27 @@ export function mergeSubjectLists(
           match.schedule.push({
             day: Number(incomingSlot.day),
             slot: String(incomingSlot.slot),
+            ...(incomingSlot.room ? { room: sanitizeName(incomingSlot.room) || undefined } : {}),
+            ...(incomingSlot.faculty ? { faculty: sanitizeName(incomingSlot.faculty) || undefined } : {}),
           });
           slotAdded = true;
         }
       }
-      if (candidate.isLab && !match.isLab) match.isLab = true;
       if (match.isLab) {
         Object.assign(match, normalizeSubjectSchedule(match));
       }
       if (!match.room && candidate.room) match.room = candidate.room;
       if (!match.faculty && candidate.faculty) match.faculty = candidate.faculty;
       if (!match.code && candidate.code) match.code = candidate.code;
-      if (!match.credits && candidate.credits) match.credits = candidate.credits;
+      if (!match.credits && candidate.credits) match.credits = clampCredits(candidate.credits, candidateIsLab);
       if (slotAdded) mergedIds.add(match.id);
     } else {
       const cleanCandidate = normalizeSubjectSchedule({
         ...candidate,
         id: candidate.id || uuidv4(),
         name: cleanName,
+        credits: clampCredits(candidate.credits, candidateIsLab),
+        isLab: candidateIsLab,
         attendedSoFar: candidate.attendedSoFar ?? 0,
         missedSoFar: candidate.missedSoFar ?? 0,
       });

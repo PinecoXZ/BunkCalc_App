@@ -1,7 +1,7 @@
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import type { Subject, AttendanceRecord, AppSettings } from './types';
 import { calculateSubjectStats } from './calculations';
-import { ensureNotificationPermission } from './permissions';
+import { hasNotificationPermission } from './permissions';
 import { isSemesterEnded, toISODateStr } from './dateUtils';
 
 // Unique IDs for different notification types (spaced by 1,000,000 to prevent 7-day offset collisions)
@@ -68,8 +68,6 @@ export const scheduleDailyClassReminders = async (
   settings: AppSettings,
   records: AttendanceRecord[] = []
 ) => {
-  await ensureNotificationPermission();
-
   // Always clear ALL previous pending daily and post-class reminders (including legacy IDs) to prevent duplicate notifications
   try {
     const pending = await LocalNotifications.getPending();
@@ -90,6 +88,11 @@ export const scheduleDailyClassReminders = async (
   if (!settings.notificationsEnabled || settings.holidayMode || isSemesterEnded(settings.semesterEndDate, todayStr)) {
     await cancelSundaySummary();
     await scheduleDailyScheduleDigest(subjects, settings, records);
+    return;
+  }
+
+  const hasPerm = await hasNotificationPermission();
+  if (!hasPerm) {
     return;
   }
 
@@ -486,7 +489,7 @@ const NOTIF_ID_APP_UPDATE = 7000000;
  */
 export const notifyAppUpdateAvailable = async (versionName: string) => {
   try {
-    const hasPerm = await ensureNotificationPermission();
+    const hasPerm = await hasNotificationPermission();
     if (!hasPerm) return;
 
     const notifiedKey = `bunkcalc_notified_update_${versionName}`;

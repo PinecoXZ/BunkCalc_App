@@ -4,7 +4,7 @@
 
 ### _Take Control of Your College Life._
 
-[![Version](https://img.shields.io/badge/version-2.3.0-blue?style=for-the-badge)](https://github.com/PinecoXZ/BunkCalc_App)
+[![Version](https://img.shields.io/badge/version-2.3.1-blue?style=for-the-badge)](https://github.com/PinecoXZ/BunkCalc_App)
 [![Platform](https://img.shields.io/badge/platform-Android-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/PinecoXZ/BunkCalc_App)
 [![React](https://img.shields.io/badge/React-19-61dafb?style=for-the-badge&logo=react&logoColor=white)](https://react.dev)
 [![Capacitor](https://img.shields.io/badge/Capacitor-8-119eff?style=for-the-badge&logo=capacitor&logoColor=white)](https://capacitorjs.com)
@@ -42,7 +42,7 @@ Native Android Capacitor 8 + Custom Java Widgets & PDF Plugin
 ```text
 BunkCalc1/
 ├── android/app/          # Native Android Gradle project, widgets & plugins
-├── public/version.json   # OTA release metadata (v2.3.0, versionCode 15)
+├── public/version.json   # OTA release metadata (v2.3.1, versionCode 16)
 ├── src/
 │   ├── components/       # Modals, scanner views, cards & settings panels
 │   ├── pages/            # Home, Today, Calendar, Statistics, Settings
@@ -88,6 +88,6 @@ cd android && ./gradlew assembleDebug
 
 <div align="center">
 
-`v2.3.0` (versionCode `15`) · Developed by [PinecoXZ](https://github.com/PinecoXZ)
+`v2.3.1` (versionCode `16`) · Developed by [PinecoXZ](https://github.com/PinecoXZ)
 
 </div>

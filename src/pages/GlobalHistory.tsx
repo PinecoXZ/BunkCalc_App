@@ -8,9 +8,10 @@ import { registerBackHandler } from '../lib/backHandler';
 
 interface Props {
   onBack: () => void;
+  onOpenToday?: () => void;
 }
 
-const GlobalHistory: React.FC<Props> = ({ onBack }) => {
+const GlobalHistory: React.FC<Props> = ({ onBack, onOpenToday }) => {
   const { records, unmarkAttendance, markAttendance } = useAttendance();
   const { subjects } = useSubjects();
 
@@ -168,7 +169,9 @@ const GlobalHistory: React.FC<Props> = ({ onBack }) => {
           <EmptyState 
             icon="history"
             title="No Records Yet"
-            subtitle="Your attendance log is empty. Start marking classes on the Today tab and your full history will show up here."
+            subtitle="Your attendance log is empty. Start marking classes on the Today tab and your full history will appear here."
+            tip="Tip: Forgot to mark an earlier day? Use the Calendar view on Dashboard to backfill past classes."
+            action={onOpenToday ? { label: 'Go to Today', onClick: onOpenToday } : undefined}
           />
         ) : visibleRecords.length === 0 ? (
           <div className="neu-card rounded-3xl p-8 text-center space-y-3">

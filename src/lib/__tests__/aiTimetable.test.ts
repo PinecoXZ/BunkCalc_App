@@ -26,6 +26,7 @@ describe('aiTimetable', () => {
     const studio = resolveAiEndpoint('AIzaDemoKey');
     expect(studio.url).toContain('gemini-3.8-flash');
     expect(studio.url).toContain('https://generativelanguage.googleapis.com/v1beta/models/');
+    expect(studio.url).not.toContain('?key=');
     expect(studio.headers['x-goog-api-key']).toBe('AIzaDemoKey');
 
     const fetchMock = vi
@@ -306,6 +307,22 @@ describe('aiTimetable', () => {
     }
     expect(rateMsg).toMatch(/rate limit|quota/i);
     expect(rateMsg.toLowerCase()).not.toContain('gemini');
+  });
+
+  it('does not retry across fallback models on HTTP 400 bad request', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: { message: 'Invalid image payload' } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      extractTimetableWithAi([{ mimeType: 'image/jpeg', base64Data: 'AAAA' }], {
+        apiKey: 'AIzaDemoKey',
+      })
+    ).rejects.toThrow(/400/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('routes requests through the keyless Vercel proxy when no client API key is bundled', async () => {

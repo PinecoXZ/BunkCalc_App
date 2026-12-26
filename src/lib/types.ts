@@ -79,6 +79,7 @@ export interface WidgetSyncData {
 }
 
 export interface AppSettings {
+  semesterStartDate?: string;
   semesterEndDate: string;
   globalThreshold: number;
   warningBuffer: number;

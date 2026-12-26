@@ -6,6 +6,7 @@ const lnMocks = vi.hoisted(() => ({
   cancel: vi.fn(),
   schedule: vi.fn(),
   registerActionTypes: vi.fn(),
+  hasNotificationPermission: vi.fn(),
   ensureNotificationPermission: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ vi.mock('@capacitor/local-notifications', () => ({
 }));
 
 vi.mock('../permissions', () => ({
+  hasNotificationPermission: lnMocks.hasNotificationPermission,
   ensureNotificationPermission: lnMocks.ensureNotificationPermission,
 }));
 
@@ -68,6 +70,7 @@ describe('notifications', () => {
     lnMocks.getPending.mockResolvedValue({ notifications: [] });
     lnMocks.cancel.mockResolvedValue(undefined);
     lnMocks.schedule.mockResolvedValue(undefined);
+    lnMocks.hasNotificationPermission.mockResolvedValue(true);
     lnMocks.ensureNotificationPermission.mockResolvedValue(true);
   });
 
@@ -147,6 +150,23 @@ describe('notifications', () => {
     const scheduled = lnMocks.schedule.mock.calls[0][0].notifications;
     expect(scheduled[0].body).toContain('80%');
     expect(scheduled[0].body).not.toContain('75%');
+  });
+
+  it('does not prompt for permission or schedule when notifications are disabled or denied', async () => {
+    await scheduleDailyClassReminders(
+      [multiSlotSubject],
+      { ...baseSettings, notificationsEnabled: false },
+      []
+    );
+    expect(lnMocks.ensureNotificationPermission).not.toHaveBeenCalled();
+    expect(lnMocks.hasNotificationPermission).not.toHaveBeenCalled();
+    expect(lnMocks.schedule).not.toHaveBeenCalled();
+
+    lnMocks.hasNotificationPermission.mockResolvedValueOnce(false);
+    await scheduleDailyClassReminders([multiSlotSubject], baseSettings, []);
+    expect(lnMocks.ensureNotificationPermission).not.toHaveBeenCalled();
+    expect(lnMocks.hasNotificationPermission).toHaveBeenCalledTimes(1);
+    expect(lnMocks.schedule).not.toHaveBeenCalled();
   });
 
   it('swallows LocalNotifications.schedule errors inside handleAttendanceAlerts', async () => {

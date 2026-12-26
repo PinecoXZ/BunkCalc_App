@@ -111,7 +111,7 @@ const Today: React.FC = () => {
       {!semesterEnded && (
         <div className="mt-8 neu-card rounded-3xl p-4.5">
           <p className="text-blue-500 dark:text-blue-400 text-xs font-black mb-1 uppercase tracking-wider">Attendance Tip</p>
-          <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed font-medium">
+          <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed font-medium max-w-[65ch]">
             Marking attendance here updates your "Bunk Budget" in real-time. 
             Use 'Cancel' for cancelled classes to exclude them from calculations.
           </p>

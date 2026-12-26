@@ -118,6 +118,41 @@ export const AcademicSettings: React.FC<AcademicSettingsProps> = ({
 
         <div className="p-4.5">
           <div className="flex items-center gap-1.5 mb-1">
+            <label htmlFor="academic-semester-start" className="font-bold text-sm text-slate-800 dark:text-slate-200">Semester Start Date (Optional)</label>
+            <HelpTooltip
+              title="Semester Start Date"
+              content="Used to display accurate Day X/Y progress on the Dashboard. If left empty, BunkCalc infers it from your earliest attendance record."
+            />
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">Prevents skewed semester progress when installing mid-term</p>
+          <div className="flex gap-2">
+            <input
+              id="academic-semester-start"
+              type="date"
+              value={(settings.semesterStartDate || '').split('T')[0]}
+              onChange={(e) => {
+                if (e.target.value === '') {
+                  setSettings({ ...settings, semesterStartDate: undefined });
+                } else if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
+                  setSettings({ ...settings, semesterStartDate: e.target.value });
+                }
+              }}
+              className="flex-1 neu-input rounded-xl p-3 text-sm font-bold outline-none text-slate-900 dark:text-white"
+            />
+            {settings.semesterStartDate && (
+              <button
+                type="button"
+                onClick={() => setSettings({ ...settings, semesterStartDate: undefined })}
+                className="neu-btn px-3 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="p-4.5">
+          <div className="flex items-center gap-1.5 mb-1">
             <label htmlFor="academic-semester-end" className="font-bold text-sm text-slate-800 dark:text-slate-200">Semester End Date</label>
             <HelpTooltip
               title="Semester End Date"

@@ -242,7 +242,7 @@ const SubjectModal: React.FC<Props> = ({ subject, onSave, onCancel }) => {
                 onChange={(e) => setCredits(Number(e.target.value))}
                 className="neu-input w-full p-3 rounded-2xl text-sm font-bold text-slate-900 dark:text-white cursor-pointer"
               >
-                {[1, 2, 3, 4, 5].map(c => <option key={c} value={c} className="bg-white dark:bg-slate-900">{c}</option>)}
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(c => <option key={c} value={c} className="bg-white dark:bg-slate-900">{c}</option>)}
               </select>
             </div>
             <div className="flex-1">

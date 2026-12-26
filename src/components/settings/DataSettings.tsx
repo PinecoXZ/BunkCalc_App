@@ -31,6 +31,21 @@ export const DataSettings: React.FC<DataSettingsProps> = ({
 }) => {
   const [showArchivedList, setShowArchivedList] = useState(false);
   const [busyAction, setBusyAction] = useState<'backup' | 'csv' | 'pdf' | null>(null);
+  const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
+
+  const [backupAgeDays] = useState<number | null>(() => {
+    try {
+      const raw = localStorage.getItem('bunkcalc_last_backup_at');
+      if (!raw) return null;
+      const ms = Number(raw);
+      if (!Number.isFinite(ms) || ms <= 0) return null;
+      return Math.floor((Date.now() - ms) / (1000 * 60 * 60 * 24));
+    } catch {
+      return null;
+    }
+  });
+  const needsBackupNudge =
+    !backupReminderDismissed && (backupAgeDays === null || backupAgeDays >= 30);
 
   const runExport = async (
     action: 'backup' | 'csv' | 'pdf',
@@ -133,6 +148,27 @@ export const DataSettings: React.FC<DataSettingsProps> = ({
         onBack={onBack}
       />
 
+      {needsBackupNudge && (
+        <div className="neu-card rounded-2xl p-4 border border-amber-500/25 bg-amber-500/5 flex items-start justify-between gap-3">
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-xs font-black text-amber-600 dark:text-amber-400">
+              {backupAgeDays === null ? 'No backup saved yet' : `Last backup ${backupAgeDays} days ago`}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-[55ch]">
+              Your attendance stays only on this phone. Save a JSON backup so resetting or switching phones won&apos;t lose your semester.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBackupReminderDismissed(true)}
+            aria-label="Dismiss backup reminder"
+            className="text-[10px] font-bold uppercase text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 px-2 py-1 rounded-lg cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-3 gap-3.5">
         <button 
           onClick={() => runExport('backup', 'Backup Export', exportAppState)}
@@ -149,7 +185,7 @@ export const DataSettings: React.FC<DataSettingsProps> = ({
         
         <label
           onClick={() => suppressAppLockTemporarily()}
-          className="neu-btn p-4 rounded-2xl flex flex-col items-center gap-2 cursor-pointer text-center"
+          className="neu-btn p-4 rounded-2xl flex flex-col items-center gap-2 cursor-pointer text-center focus-within:ring-2 focus-within:ring-blue-500"
         >
           <div className="w-10 h-10 rounded-xl neu-inset flex items-center justify-center text-emerald-500">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -157,7 +193,7 @@ export const DataSettings: React.FC<DataSettingsProps> = ({
             </svg>
           </div>
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Restore</span>
-          <input type="file" accept=".json" onChange={handleImport} className="hidden" />
+          <input type="file" accept=".json" onChange={handleImport} className="sr-only" />
         </label>
 
         <button 

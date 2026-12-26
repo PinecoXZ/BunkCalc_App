@@ -11,9 +11,10 @@ import { registerBackHandler } from '../lib/backHandler';
 interface Props {
   subject: Subject;
   onBack: () => void;
+  onOpenToday?: () => void;
 }
 
-const SubjectDetail: React.FC<Props> = ({ subject: initialSubject, onBack }) => {
+const SubjectDetail: React.FC<Props> = ({ subject: initialSubject, onBack, onOpenToday }) => {
   const { records, unmarkAttendance, markAttendance } = useAttendance();
   const { updateSubject, subjects } = useSubjects();
   const { settings } = useSettings();
@@ -153,7 +154,32 @@ const SubjectDetail: React.FC<Props> = ({ subject: initialSubject, onBack }) => 
         <h2 className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-3.5">History</h2>
         <div className="space-y-2.5">
           {subjectRecords.length === 0 ? (
-            <p className="text-center text-slate-400 dark:text-slate-600 py-8 text-sm italic font-medium">No records found for this subject.</p>
+            <div className="neu-card rounded-3xl p-6 text-center space-y-2.5">
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                No classes logged for {currentSubject.name} yet
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[44ch] mx-auto leading-relaxed">
+                Mark today&apos;s lecture from the Today tab, or edit this subject to enter past Attended / Missed counts from before you installed BunkCalc.
+              </p>
+              <div className="flex items-center justify-center gap-2.5 pt-2">
+                {onOpenToday && (
+                  <button
+                    type="button"
+                    onClick={onOpenToday}
+                    className="neu-btn-primary px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer"
+                  >
+                    Go to Today
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(true)}
+                  className="neu-btn px-4 py-2 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400 cursor-pointer"
+                >
+                  Add Past Counts
+                </button>
+              </div>
+            </div>
           ) : (
             subjectRecords.map((record) => (
               <div key={record.id} className="neu-flat-sm rounded-2xl p-4 flex justify-between items-center">

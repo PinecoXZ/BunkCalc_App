@@ -266,8 +266,13 @@ const CalendarView: React.FC<Props> = ({ onBack }) => {
               )}
             </div>
           ) : selectedEntries.length === 0 ? (
-            <div className="text-center p-8 neu-inset rounded-3xl">
-              <p className="text-slate-500 dark:text-slate-400 font-medium text-xs">No classes scheduled for this day.</p>
+            <div className="text-center p-8 neu-inset rounded-3xl space-y-1.5">
+              <p className="text-slate-700 dark:text-slate-200 font-bold text-xs">
+                No classes set for {selectedDate.toLocaleDateString(undefined, { weekday: 'long' })}s
+              </p>
+              <p className="text-slate-500 dark:text-slate-400 font-medium text-[11px] max-w-[44ch] mx-auto leading-relaxed">
+                To log attendance on this day, add it to a subject&apos;s schedule from Edit Subject on the Dashboard.
+              </p>
             </div>
           ) : (
             <div className="grid gap-3.5">

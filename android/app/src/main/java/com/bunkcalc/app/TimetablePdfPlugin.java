@@ -19,12 +19,19 @@ import java.io.FileOutputStream;
 @CapacitorPlugin(name = "TimetablePdf")
 public class TimetablePdfPlugin extends Plugin {
 
+  private static final int MAX_BASE64_PDF_CHARS = 22_000_000;
+  private static final int MAX_RENDER_PAGES = 20;
+
   @PluginMethod
   public void renderPdfPages(PluginCall call) {
     String base64Pdf = call.getString("base64Pdf");
-    int maxPages = call.getInt("maxPages", 10);
+    int maxPages = Math.min(MAX_RENDER_PAGES, Math.max(1, call.getInt("maxPages", 10)));
     if (base64Pdf == null || base64Pdf.isEmpty()) {
       call.reject("Missing PDF payload");
+      return;
+    }
+    if (base64Pdf.length() > MAX_BASE64_PDF_CHARS) {
+      call.reject("PDF payload exceeds maximum supported size.");
       return;
     }
 
@@ -43,7 +50,7 @@ public class TimetablePdfPlugin extends Plugin {
       renderer = new PdfRenderer(pfd);
 
       int totalPages = renderer.getPageCount();
-      int renderCount = Math.min(totalPages, Math.max(1, maxPages));
+      int renderCount = Math.min(totalPages, maxPages);
       JSArray pagesArray = new JSArray();
 
       for (int i = 0; i < renderCount; i++) {

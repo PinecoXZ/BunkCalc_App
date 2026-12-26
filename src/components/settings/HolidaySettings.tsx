@@ -301,7 +301,12 @@ export const HolidaySettings: React.FC<HolidaySettingsProps> = ({
         {/* List of Configured Holidays */}
         <div className="space-y-2.5">
           {(!settings.holidays || settings.holidays.length === 0) ? (
-            <p className="text-center text-xs text-slate-400 dark:text-slate-500 italic py-3">No holidays configured.</p>
+            <div className="text-center py-4 px-3 space-y-1">
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">No holidays configured yet</p>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 max-w-[44ch] mx-auto leading-relaxed">
+                Add breaks above, pick a preset, or import your academic calendar so BunkCalc excludes non-teaching days from your attendance target.
+              </p>
+            </div>
           ) : (
             settings.holidays.map((h) => (
               <div 

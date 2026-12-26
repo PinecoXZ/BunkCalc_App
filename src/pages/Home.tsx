@@ -32,7 +32,14 @@ interface Props {
   onOpenCalendar: () => void;
 }
 
+// Avoid re-running card fade-in stagger when returning to a scrolled Dashboard
+let hasVisitedHomeOnce = false;
+
 const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
+  const [animateCardEntrance] = useState(() => !hasVisitedHomeOnce);
+  React.useEffect(() => {
+    hasVisitedHomeOnce = true;
+  }, []);
   const {
     subjects,
     addSubject,
@@ -308,14 +315,24 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
         </div>
       </header>
 
-      <AlertBanner subjects={subjects} />
+      <AlertBanner
+        subjects={subjects}
+        onPress={() => {
+          setViewMode('dashboard');
+          setFilterType('danger');
+          setSearchQuery('');
+          requestAnimationFrame(() => {
+            document.getElementById('your-subjects-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }}
+      />
 
       {/* Weekly Strategy Quick Action Card */}
       {subjects.length > 0 && !semesterEnded && (
         <button
           type="button"
           onClick={() => setShowWeeklyStrategy(true)}
-          className="w-full text-left mb-6 neu-card rounded-3xl p-4 flex items-center justify-between cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all group"
+          className="w-full text-left mb-3.5 neu-card rounded-2xl p-3 flex items-center justify-between cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center gap-3.5">
             <div className="neu-flat-sm w-11 h-11 rounded-2xl flex items-center justify-center text-blue-500">
@@ -343,7 +360,7 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
       )}
 
       {/* View Toggle */}
-      <div className="neu-inset p-1.5 rounded-2xl mb-6 flex gap-1.5">
+      <div className="neu-inset p-1.5 rounded-2xl mb-3.5 flex gap-1.5">
         <button
           onClick={() => setViewMode('dashboard')}
           className={`flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-200 cursor-pointer ${
@@ -369,7 +386,11 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
       {viewMode === 'dashboard' ? (
         <>
           {subjects.length > 0 && (
-            <SemesterProgress semesterEndDate={settings.semesterEndDate} records={records} />
+            <SemesterProgress
+              semesterStartDate={settings.semesterStartDate}
+              semesterEndDate={settings.semesterEndDate}
+              records={records}
+            />
           )}
 
           {subjects.length > 0 && semesterEnded && (
@@ -389,7 +410,7 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
 
           {/* Animated Bunk Meter Component */}
           {subjects.length > 0 && (
-            <div className="mb-5">
+            <div className="mb-4">
               <BunkMeter
                 percentage={overallStats.percentage}
                 safeBunksTotal={overallStats.totalSafeBunks}
@@ -463,34 +484,34 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
             </div>
           )}
 
-          <section className="space-y-4">
+          <section id="your-subjects-section" className="space-y-4 scroll-mt-4">
             {/* Header & Count */}
-            <div className="flex justify-between items-center">
-              <div className="flex items-center gap-2">
-                <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+            <div className="flex justify-between items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
+                <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-1.5 whitespace-nowrap">
                   Your Subjects
                   <HelpTooltip
                     title="Subject Cards"
                     content="Tap any subject to view detailed logs or adjust attendance history."
                   />
                 </h2>
-                <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black px-2 py-0.5 rounded-full">
-                  {filteredAndSortedSubjects.length} of {subjects.length}
+                <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 tabular-nums">
+                  {filteredAndSortedSubjects.length} / {subjects.length}
                 </span>
               </div>
 
               {/* Sort Selector Dropdown */}
-              <div className="flex items-center gap-1.5">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
                 </svg>
                 <select
                   aria-label="Sort subjects"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as 'risk' | 'attendance_asc' | 'attendance_desc' | 'name')}
-                  className="neu-flat-sm text-slate-700 dark:text-slate-200 text-[11px] font-bold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer"
+                  className="neu-flat-sm text-slate-700 dark:text-slate-200 text-[11px] font-bold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer truncate max-w-[160px]"
                 >
-                  <option value="risk">Lowest Budget First (Riskiest)</option>
+                  <option value="risk">Lowest Budget</option>
                   <option value="attendance_asc">Lowest Attendance %</option>
                   <option value="attendance_desc">Highest Attendance %</option>
                   <option value="name">Name (A-Z)</option>
@@ -588,6 +609,7 @@ const Home: React.FC<Props> = ({ onSelectSubject, onOpenCalendar }) => {
                     subject={subject}
                     stats={subjectStatsMap.get(subject.id)}
                     index={idx}
+                    animateEntrance={animateCardEntrance}
                     onClick={() => onSelectSubject(subject)}
                     onEdit={() => handleEditClick(subject)}
                     onDelete={() => handleDeleteSubject(subject.id, subject.name)}

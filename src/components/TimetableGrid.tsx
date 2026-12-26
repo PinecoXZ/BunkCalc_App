@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useSubjects } from '../store/useSubjects';
 import { useAttendance } from '../store/useAttendance';
 import { useSettings } from '../store/useSettings';
@@ -50,8 +50,24 @@ export const TimetableGrid: React.FC = () => {
     dayLabel: string;
   } | null>(null);
 
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const todayColumnRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    const target = todayColumnRef.current;
+    if (!container || !target) return;
+    const raf = requestAnimationFrame(() => {
+      const targetLeft = target.offsetLeft - container.clientWidth / 2 + target.clientWidth / 2;
+      container.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [today]);
+
   useEffect(() => {
     if (!inspectedClass) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const unregister = registerBackHandler(() => {
       setInspectedClass(null);
       return true;
@@ -61,6 +77,7 @@ export const TimetableGrid: React.FC = () => {
     };
     window.addEventListener('keydown', handleKey);
     return () => {
+      document.body.style.overflow = prevOverflow;
       unregister();
       window.removeEventListener('keydown', handleKey);
     };
@@ -139,6 +156,7 @@ export const TimetableGrid: React.FC = () => {
         `}</style>
 
         <div
+          ref={scrollContainerRef}
           className="timetable-scroll flex gap-3 min-w-max scroll-smooth overflow-x-auto pb-1"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
@@ -149,6 +167,7 @@ export const TimetableGrid: React.FC = () => {
             return (
               <div
                 key={day.dayIndex}
+                ref={isToday ? todayColumnRef : undefined}
                 className={`flex flex-col min-w-[140px] flex-1 rounded-2xl transition-colors duration-200 ${
                   isToday
                     ? 'neu-inset border border-blue-500/40 bg-blue-500/5'
@@ -229,12 +248,12 @@ export const TimetableGrid: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Inspect Class Details"
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+          aria-labelledby="inspect-class-title"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={() => setInspectedClass(null)}
         >
           <div
-            className="neu-card border border-[var(--neu-shadow-dark)]/15 rounded-3xl p-6 w-full max-w-sm space-y-4"
+            className="bg-white dark:bg-[#161b24] border border-black/[0.08] dark:border-white/[0.1] shadow-2xl rounded-3xl p-6 w-full max-w-sm space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-start">
@@ -242,7 +261,7 @@ export const TimetableGrid: React.FC = () => {
                 <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 block tabular-nums">
                   {inspectedClass.dayLabel} • {inspectedClass.subject.isLab ? formatSlotRange(inspectedClass.slot.slot, true) : inspectedClass.slot.slot}
                 </span>
-                <h3 className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
+                <h3 id="inspect-class-title" className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
                   {inspectedClass.subject.name}
                 </h3>
               </div>

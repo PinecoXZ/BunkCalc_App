@@ -178,6 +178,12 @@ export const exportAppState = async () => {
     text: 'My BunkCalc Attendance Backup file.',
     dialogTitle: 'Save BunkCalc Backup',
   });
+
+  try {
+    localStorage.setItem('bunkcalc_last_backup_at', String(Date.now()));
+  } catch {
+    // ignore storage failures
+  }
 };
 
 export const importAppState = async (file: File): Promise<unknown> => {

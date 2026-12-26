@@ -12,9 +12,10 @@ interface Props {
   onEdit: () => void;
   onDelete: () => void;
   index?: number;
+  animateEntrance?: boolean;
 }
 
-const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClick, onEdit, onDelete, index = 0 }) => {
+const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClick, onEdit, onDelete, index = 0, animateEntrance = true }) => {
   const { records } = useAttendance();
   const { settings } = useSettings();
   const [showMenu, setShowMenu] = React.useState(false);
@@ -74,12 +75,12 @@ const SubjectCard: React.FC<Props> = ({ subject, stats: precomputedStats, onClic
 
   return (
     <div 
-      className={`neu-card rounded-3xl p-5 transition-all duration-200 relative anim-stagger-in ${stripeClass} ${
+      className={`neu-card rounded-3xl p-5 transition-all duration-200 relative ${animateEntrance ? 'anim-stagger-in' : ''} ${stripeClass} ${
         isRecoveryMode 
           ? 'border-rose-500/30' 
           : ''
       }`}
-      style={{ animationDelay: `${index * 60}ms` }}
+      style={animateEntrance ? { animationDelay: `${Math.min(index, 4) * 50}ms` } : undefined}
     >
       {/* Top Header */}
       <div className="flex justify-between items-start mb-3 gap-3">

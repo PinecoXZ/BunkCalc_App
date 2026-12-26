@@ -1,4 +1,4 @@
-import React, { useState, Suspense, lazy, useEffect } from 'react';
+import React, { useState, Suspense, lazy, useEffect, useRef } from 'react';
 import { useSettings } from '../store/useSettings';
 import { useSubjects } from '../store/useSubjects';
 import { useAttendance } from '../store/useAttendance';
@@ -49,7 +49,26 @@ const Settings: React.FC = () => {
   const { subjects, deleteSubject, updateAllSubjectsThreshold, mergeImportedSubjects, replaceAllSubjectsWithReset } = useSubjects();
   const { records } = useAttendance();
   const [activeSubPage, setActiveSubPage] = useState<SubPage>(null);
+  const rootScrollYRef = useRef(0);
+  const prevSubPageRef = useRef<SubPage>(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    const prev = prevSubPageRef.current;
+    prevSubPageRef.current = activeSubPage;
+    if (prev === activeSubPage) return;
+
+    const targetY = activeSubPage === null ? rootScrollYRef.current : 0;
+    const raf = requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [activeSubPage]);
+
+  const openSubPage = (subPage: Exclude<SubPage, null>) => {
+    rootScrollYRef.current = window.scrollY;
+    setActiveSubPage(subPage);
+  };
   const [pinModalMode, setPinModalMode] = useState<'set' | 'change' | 'disable' | null>(null);
 
   const [legal, setLegal] = useState<{ title: string; type: 'privacy' | 'terms' } | null>(null);
@@ -166,7 +185,7 @@ const Settings: React.FC = () => {
 
 
   return (
-    <div className="min-h-screen bg-transparent text-slate-800 dark:text-slate-100 p-5 pb-28">
+    <div className="min-h-screen bg-transparent text-slate-800 dark:text-slate-100 p-5 pb-36">
       {/* ── ROOT SETTINGS DASHBOARD ── */}
       {activeSubPage === null && (
         <div className="space-y-6 animate-in fade-in duration-150">
@@ -212,7 +231,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'academic thresholds target goal semester attendance buffer'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('academic')}
+                    onClick={() => openSubPage('academic')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -241,7 +260,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'holidays breaks exam vacation exclusions presets ics'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('holidays')}
+                    onClick={() => openSubPage('holidays')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -270,7 +289,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'sync calendar widgets ics google apple outlook lock screen'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('sync')}
+                    onClick={() => openSubPage('sync')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -294,7 +313,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'subjects courses manage credits faculty room timetable'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('subjects')}
+                    onClick={() => openSubPage('subjects')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -333,7 +352,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'notifications push alerts reminder pre-class morning digest sunday'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('notifications')}
+                    onClick={() => openSubPage('notifications')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -362,7 +381,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'security pin lock passcode protection privacy'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('security')}
+                    onClick={() => openSubPage('security')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -391,7 +410,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'appearance theme dark light accent color palette haptics vibration'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('appearance')}
+                    onClick={() => openSubPage('appearance')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -420,7 +439,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'data backup restore csv pdf export archive reset clear json'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('data')}
+                    onClick={() => openSubPage('data')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -454,7 +473,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'faq questions formulas guide attendance rules'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('faq')}
+                    onClick={() => openSubPage('faq')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">
@@ -478,7 +497,7 @@ const Settings: React.FC = () => {
                 {(!searchQuery || 'about support legal version rate share feedback github privacy terms'.includes(searchQuery.toLowerCase())) && (
                   <button
                     type="button"
-                    onClick={() => setActiveSubPage('about')}
+                    onClick={() => openSubPage('about')}
                     className="w-full text-left p-4 flex items-center justify-between hover:bg-black/[0.02] dark:hover:bg-white/[0.02] cursor-pointer active:scale-[0.99] transition-all"
                   >
                     <div className="flex items-center gap-3.5">

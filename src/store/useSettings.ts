@@ -47,6 +47,24 @@ const defaultSettings: AppSettings = {
   holidays: [],
 };
 
+function affectsScheduleOrNotifications(prev: AppSettings, next: AppSettings): boolean {
+  return (
+    prev.semesterEndDate !== next.semesterEndDate ||
+    prev.globalThreshold !== next.globalThreshold ||
+    prev.warningBuffer !== next.warningBuffer ||
+    prev.notificationsEnabled !== next.notificationsEnabled ||
+    prev.preClassReminder !== next.preClassReminder ||
+    prev.postClassReminder !== next.postClassReminder ||
+    prev.sundaySummaryNotification !== next.sundaySummaryNotification ||
+    prev.dailyScheduleDigest !== next.dailyScheduleDigest ||
+    prev.dailyDigestTime !== next.dailyDigestTime ||
+    prev.reminderMinutesBefore !== next.reminderMinutesBefore ||
+    prev.holidayMode !== next.holidayMode ||
+    prev.toneMode !== next.toneMode ||
+    prev.holidays !== next.holidays
+  );
+}
+
 async function persistAndSyncSettings(
   updatedSettings: AppSettings,
   previousSettings: AppSettings,
@@ -67,14 +85,16 @@ async function persistAndSyncSettings(
     applyTheme(updatedSettings.theme, updatedSettings.themeAccent);
   }
 
-  try {
-    await syncNotificationsAndWidgets(
-      useSubjects.getState().subjects,
-      updatedSettings,
-      useAttendance.getState().records
-    );
-  } catch (err) {
-    console.warn('Failed to sync reminders on settings change:', err);
+  if (affectsScheduleOrNotifications(previousSettings, updatedSettings)) {
+    try {
+      await syncNotificationsAndWidgets(
+        useSubjects.getState().subjects,
+        updatedSettings,
+        useAttendance.getState().records
+      );
+    } catch (err) {
+      console.warn('Failed to sync reminders on settings change:', err);
+    }
   }
   return true;
 }

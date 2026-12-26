@@ -38,6 +38,8 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
               return (
                 <button 
                   key={t.id}
+                  type="button"
+                  aria-pressed={isActive}
                   onClick={() => setSettings({ ...settings, theme: t.id })}
                   className={`px-3 py-1.5 rounded-xl text-[11px] font-bold tracking-wide transition-all duration-200 flex items-center gap-1.5 cursor-pointer ${
                     isActive 
@@ -61,21 +63,24 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
           </div>
           <div className="flex items-center gap-2.5">
             {[
-              { id: 'blue' as const, color: 'bg-blue-500', name: 'Classic Blue' },
-              { id: 'purple' as const, color: 'bg-purple-500', name: 'Neon Purple' },
-              { id: 'emerald' as const, color: 'bg-emerald-500', name: 'Emerald Green' },
-              { id: 'amber' as const, color: 'bg-amber-500', name: 'Gold Amber' },
-              { id: 'rose' as const, color: 'bg-rose-500', name: 'Rose Red' }
+              { id: 'blue' as const, color: 'bg-blue-500', ring: 'ring-blue-500', name: 'Classic Blue' },
+              { id: 'purple' as const, color: 'bg-purple-500', ring: 'ring-purple-500', name: 'Neon Purple' },
+              { id: 'emerald' as const, color: 'bg-emerald-500', ring: 'ring-emerald-500', name: 'Emerald Green' },
+              { id: 'amber' as const, color: 'bg-amber-500', ring: 'ring-amber-500', name: 'Gold Amber' },
+              { id: 'rose' as const, color: 'bg-rose-500', ring: 'ring-rose-500', name: 'Rose Red' }
             ].map((acc) => {
               const isSelected = (settings.themeAccent || 'blue') === acc.id;
               return (
                 <button 
                   key={acc.id}
+                  type="button"
                   title={acc.name}
+                  aria-label={acc.name}
+                  aria-pressed={isSelected}
                   onClick={() => setSettings({ ...settings, themeAccent: acc.id })}
                   className={`w-7 h-7 rounded-full ${acc.color} transition-all duration-200 cursor-pointer ${
                     isSelected 
-                      ? 'ring-3 ring-offset-2 ring-blue-500 scale-110 shadow-md' 
+                      ? `ring-3 ring-offset-2 ${acc.ring} scale-110 shadow-md` 
                       : 'opacity-70 hover:opacity-100 hover:scale-105'
                   }`}
                 />

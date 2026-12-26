@@ -489,7 +489,7 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
 
     const built: Subject[] = [];
     for (const draft of chosen) {
-      const cleanName = sanitizeName(draft.name);
+      const cleanName = sanitizeName(draft.name).slice(0, 40).trim();
       if (!cleanName) {
         setErrorMsg('Each selected subject must have a valid name.');
         return;
@@ -803,10 +803,14 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                     {/* Metadata Row */}
                     <div className="grid grid-cols-4 gap-2">
                       <div>
-                        <span className="block text-[9px] font-bold uppercase text-slate-400 mb-1">
+                        <label
+                          htmlFor={`import-credits-${subj.id}`}
+                          className="block text-[9px] font-bold uppercase text-slate-400 mb-1"
+                        >
                           Credits
-                        </span>
+                        </label>
                         <input
+                          id={`import-credits-${subj.id}`}
                           type="number"
                           min={1}
                           max={10}
@@ -823,11 +827,16 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                       </div>
 
                       <div>
-                        <span className="block text-[9px] font-bold uppercase text-slate-400 mb-1">
+                        <span
+                          id={`import-type-label-${subj.id}`}
+                          className="block text-[9px] font-bold uppercase text-slate-400 mb-1"
+                        >
                           Type
                         </span>
                         <button
                           type="button"
+                          aria-labelledby={`import-type-label-${subj.id}`}
+                          aria-pressed={Boolean(subj.isLab)}
                           onClick={() => {
                             const nextIsLab = !subj.isLab;
                             updateActiveSectionSubjects((list) =>
@@ -852,10 +861,14 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                       </div>
 
                       <div>
-                        <span className="block text-[9px] font-bold uppercase text-slate-400 mb-1">
+                        <label
+                          htmlFor={`import-room-${subj.id}`}
+                          className="block text-[9px] font-bold uppercase text-slate-400 mb-1"
+                        >
                           Room
-                        </span>
+                        </label>
                         <input
+                          id={`import-room-${subj.id}`}
                           type="text"
                           value={subj.room ?? ''}
                           placeholder="Room"
@@ -868,10 +881,14 @@ export const TimetableImportModal: React.FC<TimetableImportModalProps> = ({
                       </div>
 
                       <div>
-                        <span className="block text-[9px] font-bold uppercase text-slate-400 mb-1">
+                        <label
+                          htmlFor={`import-faculty-${subj.id}`}
+                          className="block text-[9px] font-bold uppercase text-slate-400 mb-1"
+                        >
                           Faculty
-                        </span>
+                        </label>
                         <input
+                          id={`import-faculty-${subj.id}`}
                           type="text"
                           value={subj.faculty ?? ''}
                           placeholder="Prof."

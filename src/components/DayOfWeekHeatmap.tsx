@@ -50,53 +50,57 @@ export const DayOfWeekHeatmap: React.FC<Props> = ({ records, subjects = [], thre
 
       <div className="neu-card rounded-3xl p-5 space-y-5">
         {/* Heatmap Grid */}
-        <div className={`grid ${weekdayStats.length === 7 ? 'grid-cols-7' : 'grid-cols-6'} gap-2`}>
-          {weekdayStats.map((item) => {
-            const hasData = item.total > 0;
-            const pct = item.percentage;
-            let barColor = 'bg-slate-300/60 dark:bg-slate-700/60';
-            let textColor = 'text-slate-400';
+        <div className="overflow-x-auto pb-0.5">
+          <div className={`grid ${weekdayStats.length === 7 ? 'grid-cols-7 gap-1.5 min-w-[290px]' : 'grid-cols-6 gap-1.5'}`}>
+            {weekdayStats.map((item) => {
+              const hasData = item.total > 0;
+              const pct = item.percentage;
+              let barColor = 'bg-slate-300/60 dark:bg-slate-700/60';
+              let textColor = 'text-slate-400';
 
-            if (hasData) {
-              if (pct >= safeThresholdPct) {
-                barColor = 'bg-gradient-to-t from-emerald-600 to-emerald-400';
-                textColor = 'text-emerald-500';
-              } else if (pct >= thresholdPct) {
-                barColor = 'bg-gradient-to-t from-amber-600 to-amber-400';
-                textColor = 'text-amber-500';
-              } else {
-                barColor = 'bg-gradient-to-t from-rose-600 to-rose-400';
-                textColor = 'text-rose-500';
+              if (hasData) {
+                if (pct >= safeThresholdPct) {
+                  barColor = 'bg-gradient-to-t from-emerald-600 to-emerald-400';
+                  textColor = 'text-emerald-500';
+                } else if (pct >= thresholdPct) {
+                  barColor = 'bg-gradient-to-t from-amber-600 to-amber-400';
+                  textColor = 'text-amber-500';
+                } else {
+                  barColor = 'bg-gradient-to-t from-rose-600 to-rose-400';
+                  textColor = 'text-rose-500';
+                }
               }
-            }
 
-            return (
-              <div
-                key={item.dayIndex}
-                className="neu-flat-sm p-3 rounded-2xl flex flex-col justify-between items-center text-center"
-              >
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {item.shortName}
-                </span>
-
-                <div className="w-full neu-inset h-16 rounded-xl my-2 flex flex-col justify-end overflow-hidden p-1">
-                  <div
-                    style={{ height: hasData ? `${Math.max(15, pct)}%` : '6px' }}
-                    className={`w-full rounded-md transition-all duration-500 shadow-xs ${barColor}`}
-                  />
-                </div>
-
-                <div className="text-center">
-                  <span className={`text-xs font-black block leading-tight ${textColor}`}>
-                    {hasData ? `${pct.toFixed(0)}%` : '--'}
+              return (
+                <div
+                  key={item.dayIndex}
+                  className={`neu-flat-sm rounded-2xl flex flex-col justify-between items-center text-center ${
+                    weekdayStats.length === 7 ? 'px-1 py-2.5' : 'px-1.5 py-2.5'
+                  }`}
+                >
+                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {item.shortName}
                   </span>
-                  <span className="text-[9px] text-slate-400 dark:text-slate-500 font-bold">
-                    {item.attended}/{item.total}
-                  </span>
+
+                  <div className="w-full max-w-[30px] neu-inset h-16 rounded-xl my-2 flex flex-col justify-end overflow-hidden p-0.5">
+                    <div
+                      style={{ height: hasData ? `${Math.max(15, pct)}%` : '6px' }}
+                      className={`w-full rounded-md transition-all duration-500 shadow-xs ${barColor}`}
+                    />
+                  </div>
+
+                  <div className="text-center">
+                    <span className={`text-[11px] font-black block leading-tight tabular-nums ${textColor}`}>
+                      {hasData ? `${pct.toFixed(0)}%` : '–'}
+                    </span>
+                    <span className="text-[9px] text-slate-400 dark:text-slate-500 font-bold tabular-nums">
+                      {item.attended}/{item.total}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
 
         {/* Highlight Insights */}
@@ -130,8 +134,8 @@ export const DayOfWeekHeatmap: React.FC<Props> = ({ records, subjects = [], thre
                 <p className="text-xs font-black text-slate-800 dark:text-slate-200">
                   {worstDay.dayName} ({worstDay.percentage.toFixed(0)}%)
                 </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
-                  {worstDay.missed} missed lectures
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium tabular-nums">
+                  {worstDay.missed} missed {worstDay.missed === 1 ? 'lecture' : 'lectures'}
                 </p>
               </div>
             )}

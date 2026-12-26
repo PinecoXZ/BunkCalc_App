@@ -140,4 +140,65 @@ describe('useAttendance', () => {
     expect(mocks.handleAttendanceAlerts).toHaveBeenCalledTimes(1);
     expect(mocks.syncNotificationsAndWidgets).toHaveBeenCalledTimes(1);
   });
+
+  it('does not overwrite a legacy unslotted record when marking a slotted class on the same day', async () => {
+    const legacy = {
+      id: 'r-legacy',
+      subjectId: 'sub-1',
+      date: '2026-10-05',
+      status: 'present' as const,
+    };
+    useAttendance.setState({ records: [legacy], lastAction: null, storageError: null });
+
+    await useAttendance.getState().markAttendance({
+      id: 'r-slot-14',
+      subjectId: 'sub-1',
+      date: '2026-10-05',
+      slot: '14:00',
+      status: 'absent',
+    });
+
+    expect(useAttendance.getState().records).toHaveLength(2);
+    expect(useAttendance.getState().records.find((r) => r.id === 'r-legacy')).toBeDefined();
+    expect(useAttendance.getState().records.find((r) => r.id === 'r-slot-14')?.status).toBe('absent');
+
+    // Editing legacy record by id updates it cleanly in place
+    await useAttendance.getState().markAttendance({
+      ...legacy,
+      slot: '09:00',
+      status: 'absent',
+    });
+    expect(useAttendance.getState().records).toHaveLength(2);
+    expect(useAttendance.getState().records.find((r) => r.id === 'r-legacy')?.status).toBe('absent');
+  });
+
+  it('undoes markMultipleAttendance in a single batch restoring prior records and removing new ones', async () => {
+    const existing = {
+      id: 'r-existing',
+      subjectId: 'sub-1',
+      date: '2026-10-05',
+      slot: '09:00',
+      status: 'absent' as const,
+    };
+    useAttendance.setState({ records: [existing], lastAction: null, storageError: null });
+
+    await useAttendance.getState().markMultipleAttendance([
+      { id: 'r-new-1', subjectId: 'sub-1', date: '2026-10-05', slot: '09:00', status: 'present' },
+      { id: 'r-new-2', subjectId: 'sub-1', date: '2026-10-05', slot: '14:00', status: 'present' },
+    ]);
+
+    expect(useAttendance.getState().records).toHaveLength(2);
+    expect(useAttendance.getState().records.every((r) => r.status === 'present')).toBe(true);
+    expect(useAttendance.getState().lastAction?.type).toBe('batch');
+
+    mocks.handleAttendanceAlerts.mockClear();
+    mocks.syncNotificationsAndWidgets.mockClear();
+
+    await useAttendance.getState().undoLastAction();
+
+    expect(useAttendance.getState().records).toEqual([existing]);
+    expect(useAttendance.getState().lastAction).toBeNull();
+    expect(mocks.handleAttendanceAlerts).toHaveBeenCalledTimes(1);
+    expect(mocks.syncNotificationsAndWidgets).toHaveBeenCalledTimes(1);
+  });
 });

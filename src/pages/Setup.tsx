@@ -341,7 +341,7 @@ const Setup: React.FC = () => {
                     onChange={(e) => setCredits(Number(e.target.value))}
                     className="w-full neu-input border-0 p-3 rounded-xl text-sm outline-none text-slate-900 dark:text-white font-bold cursor-pointer"
                   >
-                    {[1, 2, 3, 4, 5].map(c => <option key={c} value={c} className="bg-slate-50 dark:bg-slate-900">{c}</option>)}
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(c => <option key={c} value={c} className="bg-slate-50 dark:bg-slate-900">{c}</option>)}
                   </select>
                 </div>
                 <div className="flex-1">

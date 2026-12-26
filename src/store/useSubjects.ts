@@ -155,15 +155,28 @@ export const useSubjects = create<SubjectsState>((set, get) => ({
       previous.filter((s) => s.id !== id),
       previous,
       'Failed to delete subject from device storage.',
-      set,
-      () => cancelSubjectNotifications(id)
+      set
     );
     if (!ok) return;
 
+    const recordsDeleted = await useAttendance.getState().deleteRecordsForSubject(id);
+    if (!recordsDeleted) {
+      try {
+        await saveToStorage('subjects', previous);
+      } catch (rollbackErr) {
+        console.error('Failed to rollback subjects after record cleanup failure:', rollbackErr);
+      }
+      set({
+        subjects: previous,
+        storageError: 'Failed to delete attendance records for this subject.',
+      });
+      return;
+    }
+
     try {
-      await useAttendance.getState().deleteRecordsForSubject(id);
+      await cancelSubjectNotifications(id);
     } catch (err) {
-      console.error('Failed to cleanup attendance records:', err);
+      console.error('Failed to cancel notifications for deleted subject:', err);
     }
   },
   loadSubjects: async () => {
